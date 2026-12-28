@@ -1,22 +1,22 @@
 import { NextResponse } from 'next/server';
 import https from 'https';
-import { dialectDatabase } from '../../../lib/dialectDatabase';
+import { analyzePhraseWithOllama, searchDialectDatabase } from '../../../lib/localAgent';
 
 function translateText(text, from = 'vi', to = 'en') {
   return new Promise((resolve, reject) => {
     const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&q=${encodeURIComponent(text)}`;
-    
-    https.get(url, (res) => {
+
+    const req = https.get(url, { timeout: 5000 }, (res) => {
       let data = '';
       res.on('data', (chunk) => {
         data += chunk;
       });
-      
+
       res.on('end', () => {
         try {
           const json = JSON.parse(data);
           if (json && json[0]) {
-            const translated = json[0].map(item => item[0]).join('');
+            const translated = json[0].map((item) => item[0]).join('');
             resolve(translated);
           } else {
             reject(new Error('Invalid response structure from translation service'));
@@ -25,26 +25,27 @@ function translateText(text, from = 'vi', to = 'en') {
           reject(e);
         }
       });
-    }).on('error', (err) => {
-      reject(err);
+    });
+
+    req.on('error', reject);
+    req.on('timeout', () => {
+      req.destroy(new Error('Translation service timed out'));
     });
   });
 }
 
-function findDialectDifference(englishWord) {
-  if (!englishWord) return null;
-  const normalized = englishWord.toLowerCase().trim()
-    .replace(/^(a|an|the)\s+/, '')
-    .replace(/s$/, '');
+function findDialectDifference(word) {
+  if (!word) return null;
+  const matches = searchDialectDatabase(word);
+  if (matches.length > 0) return matches[0];
 
-  const match = dialectDatabase.find(entry => {
-    return entry.keys.some(k => {
-      const normalizedKey = k.toLowerCase().trim();
-      return normalizedKey === normalized || normalizedKey === englishWord.toLowerCase().trim();
-    });
-  });
-
-  return match || null;
+  // Try naive singular check only for regular English plurals (not words ending in "ss" or "us")
+  const lower = word.toLowerCase().trim().replace(/^(a|an|the)\s+/, '');
+  if (lower.length > 3 && lower.endsWith('s') && !lower.endsWith('ss') && !lower.endsWith('us')) {
+    const singularMatches = searchDialectDatabase(lower.slice(0, -1));
+    if (singularMatches.length > 0) return singularMatches[0];
+  }
+  return null;
 }
 
 function getTatoebaSentence(viWord) {
@@ -54,9 +55,9 @@ function getTatoebaSentence(viWord) {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
       },
-      timeout: 2000
+      timeout: 2500
     };
-    
+
     const req = https.get(url, options, (res) => {
       let data = '';
       res.on('data', (chunk) => {
@@ -82,16 +83,13 @@ function getTatoebaSentence(viWord) {
             }
           }
           resolve(null);
-        } catch (e) {
+        } catch {
           resolve(null);
         }
       });
     });
-    
-    req.on('error', () => {
-      resolve(null);
-    });
-    
+
+    req.on('error', () => resolve(null));
     req.on('timeout', () => {
       req.destroy();
       resolve(null);
@@ -101,7 +99,7 @@ function getTatoebaSentence(viWord) {
 
 export async function POST(req) {
   try {
-    const { text, source, target } = await req.json();
+    const { text, source, target, contextSentence, useLlm = true, model } = await req.json();
     if (!text) {
       return NextResponse.json({ error: 'Text parameter is required' }, { status: 400 });
     }
@@ -109,22 +107,77 @@ export async function POST(req) {
     const fromLang = source || 'vi';
     const toLang = target || 'en';
 
-    const translatedText = await translateText(text, fromLang, toLang);
-    
-    let dialectDiff = null;
-    if (fromLang === 'en' && toLang === 'vi') {
-      const match = findDialectDifference(text);
-      if (match) {
-        dialectDiff = {
-          hasDiff: true,
-          northern: match.northern,
-          southern: match.southern,
-          category: match.category,
-          notes: match.notes,
-          contextSentence: match.contextSentence,
-          contextTranslation: match.contextTranslation
-        };
+    // Check local dialect database in both en->vi and vi->en directions
+    const staticDialectMatch = findDialectDifference(text);
+
+    // 1. Try Local LLM (Ollama) first for contextual compound-word & pronoun/register analysis
+    if (useLlm) {
+      const llmAnalysis = await analyzePhraseWithOllama({
+        text,
+        source: fromLang,
+        target: toLang,
+        contextSentence: contextSentence || '',
+        model
+      });
+
+      if (llmAnalysis) {
+        let dialectDiff = null;
+        if (staticDialectMatch) {
+          dialectDiff = {
+            hasDiff: true,
+            northern: staticDialectMatch.northern,
+            southern: staticDialectMatch.southern,
+            category: staticDialectMatch.category,
+            notes: llmAnalysis.dialectNote || staticDialectMatch.notes,
+            contextSentence: staticDialectMatch.contextSentence,
+            contextTranslation: staticDialectMatch.contextTranslation
+          };
+        } else if (llmAnalysis.northVariant && llmAnalysis.southVariant && llmAnalysis.northVariant.toLowerCase() !== llmAnalysis.southVariant.toLowerCase()) {
+          dialectDiff = {
+            hasDiff: true,
+            northern: llmAnalysis.northVariant,
+            southern: llmAnalysis.southVariant,
+            category: 'Common Words',
+            notes: llmAnalysis.dialectNote || `Northern uses "${llmAnalysis.northVariant}", Southern uses "${llmAnalysis.southVariant}".`,
+            contextSentence: llmAnalysis.exampleSentence || '',
+            contextTranslation: llmAnalysis.exampleTranslation || ''
+          };
+        }
+
+        return NextResponse.json({
+          translation: llmAnalysis.translation,
+          compoundWord: llmAnalysis.compoundWord || text,
+          pronunciation: llmAnalysis.pronunciation || '',
+          literalMeaning: llmAnalysis.literalMeaning || '',
+          pronounNote: llmAnalysis.pronounNote || '',
+          dialectNote: llmAnalysis.dialectNote || '',
+          sinoVietNote: llmAnalysis.sinoVietNote || '',
+          dialectDiff,
+          exampleSentence: llmAnalysis.exampleSentence || null,
+          exampleTranslation: llmAnalysis.exampleTranslation || null,
+          engine: 'ollama',
+          model: llmAnalysis.model
+        });
       }
+    }
+
+    // 2. Fallback to Google Translate + dialectDatabase + Tatoeba when Ollama is unavailable
+    const translatedText = await translateText(text, fromLang, toLang);
+
+    // Also re-check dialect database against translated word for vi->en coverage
+    const dialectMatch = staticDialectMatch || (fromLang === 'vi' ? findDialectDifference(translatedText) : null);
+
+    let dialectDiff = null;
+    if (dialectMatch) {
+      dialectDiff = {
+        hasDiff: true,
+        northern: dialectMatch.northern,
+        southern: dialectMatch.southern,
+        category: dialectMatch.category,
+        notes: dialectMatch.notes,
+        contextSentence: dialectMatch.contextSentence,
+        contextTranslation: dialectMatch.contextTranslation
+      };
     }
 
     let exampleSentence = null;
@@ -143,21 +196,21 @@ export async function POST(req) {
       } else {
         const englishWord = toLang === 'en' ? translatedText : text;
         const vietnameseWord = toLang === 'vi' ? translatedText : text;
-        
+
         const templates = [
-          `I want to learn more about [word].`,
-          `Can you show me the [word]?`,
-          `This [word] is very interesting.`,
-          `I use this [word] every day.`
+          'I want to learn more about [word].',
+          'Can you show me the [word]?',
+          'This [word] is very interesting.',
+          'I use this [word] every day.'
         ];
         const templateIndex = Math.abs(englishWord.length) % templates.length;
         const englishSentence = templates[templateIndex].replace('[word]', englishWord.toLowerCase());
-        
+
         try {
           const translatedSentence = await translateText(englishSentence, 'en', 'vi');
           exampleSentence = translatedSentence;
           exampleTranslation = englishSentence;
-        } catch (err) {
+        } catch {
           exampleSentence = `Tôi muốn học từ "${vietnameseWord}" ngày hôm nay.`;
           exampleTranslation = `I want to learn the word "${englishWord}" today.`;
         }
@@ -166,9 +219,11 @@ export async function POST(req) {
 
     return NextResponse.json({
       translation: translatedText,
+      compoundWord: text,
       dialectDiff,
       exampleSentence,
-      exampleTranslation
+      exampleTranslation,
+      engine: 'google'
     });
   } catch (err) {
     console.error('Translation error:', err);

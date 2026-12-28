@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { DICTIONARY } from '../lib/articlesData';
 
-export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRead }) {
+export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRead, onAskTutor }) {
   const [activeLevel, setActiveLevel] = useState('Beginner');
   const [selectedArticle, setSelectedArticle] = useState(null);
   const [highlightedWord, setHighlightedWord] = useState(null);
@@ -12,6 +12,13 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
     word: '',
     definition: '',
     pronunciation: '',
+    literalMeaning: '',
+    pronounNote: '',
+    dialectNote: '',
+    sinoVietNote: '',
+    dialectDiff: null,
+    engine: '',
+    model: '',
     contextSentence: '',
     contextTranslation: '',
   });
@@ -31,6 +38,8 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
   const [aiLevel, setAiLevel] = useState('Beginner');
   const [newsFeed, setNewsFeed] = useState('https://vnexpress.net/rss/du-lich.rss');
   const [customNewsUrl, setCustomNewsUrl] = useState('');
+  const [simplifyNews, setSimplifyNews] = useState(false);
+  const [newsTargetLevel, setNewsTargetLevel] = useState('Intermediate');
   const [isImporting, setIsImporting] = useState(false);
   const [importMessage, setImportMessage] = useState({ type: '', text: '' });
 
@@ -116,16 +125,27 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
     }
   };
 
+  const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  const containsWordBoundary = (haystack, needle) => {
+    if (!haystack || !needle) return false;
+    const regex = new RegExp(`(?<![\\p{L}\\p{M}])${escapeRegex(needle)}(?![\\p{L}\\p{M}])`, 'iu');
+    return regex.test(haystack);
+  };
+
   const alignWordInContext = (word, sentenceText) => {
-    const phrases = Object.keys(DICTIONARY).filter(
-      (k) => k.length > word.length && k.includes(word.toLowerCase())
-    );
+    const lowerWord = word.toLowerCase().trim();
+    if (!lowerWord) return '';
+    // Match only complete Vietnamese word/syllable boundaries (avoids partial substring bugs)
+    const phrases = Object.keys(DICTIONARY)
+      .filter((k) => k.length > lowerWord.length && containsWordBoundary(k, lowerWord))
+      .sort((a, b) => b.length - a.length);
     for (const phrase of phrases) {
-      if (sentenceText.toLowerCase().includes(phrase)) {
+      if (containsWordBoundary(sentenceText, phrase)) {
         return phrase;
       }
     }
-    return word.toLowerCase();
+    return lowerWord;
   };
 
   const translatePhrase = async (phrase, sentenceText) => {
@@ -134,48 +154,13 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
     await translateWord(cleanPhrase, sentenceText);
   };
 
-  const translateWord = async (word, sentenceText) => {
+  const translateWord = async (word, sentenceText, knownTranslation = '') => {
     const contextWord = alignWordInContext(word, sentenceText);
     setHighlightedWord(contextWord);
 
-    setTranslatorState({
-      isOpen: true,
-      word: contextWord,
-      definition: 'Loading...',
-      pronunciation: '[No guide]',
-      contextSentence: sentenceText,
-      contextTranslation: 'Translating...',
-    });
-
-    let entry = DICTIONARY[contextWord.toLowerCase()];
-    if (!entry) {
-      setIsTranslating(true);
-      try {
-        const res = await fetch('/api/translate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: contextWord.toLowerCase(), source: 'vi', target: 'en' }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          entry = {
-            definition: data.translation,
-            pronunciation: '[No guide]',
-          };
-        }
-      } catch (err) {
-        console.error('Translation error:', err);
-      }
-      setIsTranslating(false);
-    }
-
-    if (!entry) {
-      entry = { definition: 'Unknown word', pronunciation: '[No guide]' };
-    }
-
-    // Try finding the sentence translation
-    let sentenceTranslation = '';
-    if (selectedArticle) {
+    // Find matching article sentence translation if not directly provided
+    let sentenceTranslation = knownTranslation;
+    if (!sentenceTranslation && selectedArticle) {
       const sentenceObj = selectedArticle.sentences.find(
         (s) => s.text.toLowerCase().includes(sentenceText.toLowerCase()) || sentenceText.toLowerCase().includes(s.text.toLowerCase())
       );
@@ -184,14 +169,73 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
       }
     }
 
+    const dictEntry = DICTIONARY[contextWord.toLowerCase()];
+
     setTranslatorState({
       isOpen: true,
       word: contextWord,
-      definition: entry.definition,
-      pronunciation: entry.pronunciation || '[No guide]',
+      definition: dictEntry ? dictEntry.definition : 'Analyzing in context...',
+      pronunciation: dictEntry?.pronunciation || '',
+      literalMeaning: '',
+      pronounNote: '',
+      dialectNote: '',
+      sinoVietNote: '',
+      dialectDiff: null,
+      engine: dictEntry ? 'dictionary' : '',
+      model: '',
       contextSentence: sentenceText,
       contextTranslation: sentenceTranslation || 'Sentence context translation',
     });
+
+    // Always call /api/translate with full sentence context so Local LLM can detect
+    // compound words (e.g. clicking "máy" in "máy bay") and explain pronouns/dialects
+    setIsTranslating(true);
+    try {
+      const res = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: word.toLowerCase(),
+          source: 'vi',
+          target: 'en',
+          contextSentence: sentenceText,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const detectedWord = (data.compoundWord || contextWord).toLowerCase().trim();
+        const useDetected = detectedWord && data.engine === 'ollama' ? detectedWord : contextWord;
+        setHighlightedWord(useDetected);
+        setTranslatorState({
+          isOpen: true,
+          word: useDetected,
+          definition: data.engine === 'ollama' ? data.translation : (dictEntry?.definition || data.translation || 'Unknown word'),
+          pronunciation: data.pronunciation || dictEntry?.pronunciation || '',
+          literalMeaning: data.literalMeaning || '',
+          pronounNote: data.pronounNote || '',
+          dialectNote: data.dialectNote || '',
+          sinoVietNote: data.sinoVietNote || '',
+          dialectDiff: data.dialectDiff || null,
+          engine: data.engine || 'google',
+          model: data.model || '',
+          contextSentence: sentenceText,
+          contextTranslation: sentenceTranslation || data.exampleTranslation || 'Sentence context translation',
+        });
+        setIsTranslating(false);
+        return;
+      }
+    } catch (err) {
+      console.error('Translation error:', err);
+    }
+    setIsTranslating(false);
+
+    if (!dictEntry) {
+      setTranslatorState((prev) => ({
+        ...prev,
+        definition: 'Unknown word',
+        engine: 'error',
+      }));
+    }
   };
 
   const saveToVocabulary = async () => {
@@ -287,7 +331,10 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
       if (isWord) {
         const cleanWord = segment.text.replace(/[.,!?;:\"\'\-\(\)]/g, '').toLowerCase().trim();
         const saved = savedWords.includes(cleanWord);
-        const highlighted = highlightedWord === cleanWord || highlightedWord === alignWordInContext(cleanWord, sentence.text);
+        const highlighted =
+          !!highlightedWord &&
+          (highlightedWord === cleanWord ||
+            (highlightedWord.includes(' ') && containsWordBoundary(highlightedWord, cleanWord) && containsWordBoundary(sentence.text, highlightedWord)));
 
         return (
           <span
@@ -298,7 +345,7 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
               if (window.getSelection().toString().trim().length > 0) {
                 return;
               }
-              translateWord(cleanWord, sentence.text);
+              translateWord(cleanWord, sentence.text, sentence.translation);
             }}
           >
             {segment.text}
@@ -327,6 +374,7 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
         setImportMessage({ type: 'success', text: `Successfully generated AI article: "${newArt.title}"!` });
         setAiTopic('');
         await fetchArticles(); // Refresh list
+        if (onVocabSaved) onVocabSaved(); // Refresh flashcards added by generator
         setSelectedArticle(newArt); // View immediately
         setShowImporter(false);
       } else {
@@ -351,14 +399,20 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
       const res = await fetch('/api/articles/scrape', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: urlToScrape }),
+        body: JSON.stringify({
+          url: urlToScrape,
+          simplify: simplifyNews,
+          targetLevel: newsTargetLevel,
+        }),
       });
       if (res.ok) {
         const newArt = await res.json();
         setImportMessage({ type: 'success', text: `Successfully imported article: "${newArt.title}"!` });
         setCustomNewsUrl('');
         await fetchArticles(); // Refresh list
+        if (onVocabSaved) onVocabSaved();
         setSelectedArticle(newArt); // View immediately
+        setActiveLevel(newArt.level || activeLevel);
         setShowImporter(false);
       } else {
         const err = await res.json();
@@ -406,17 +460,17 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
           {/* Collapsible Importer Panel */}
           {showImporter && (
             <div className="card-glass" style={{ padding: '20px', marginBottom: '24px', animation: 'fadeIn 0.3s ease-out' }}>
-              <div style={{ display: 'flex', borderBottom: '1px solid var(--border-color)', marginBottom: '16px', gap: '16px' }}>
+              <div style={{ display: 'flex', borderBottom: '1px solid var(--border-glass)', marginBottom: '16px', gap: '16px' }}>
                 <button
                   className={`level-btn ${importTab === 'ai' ? 'active' : ''}`}
-                  style={{ background: 'none', borderBottom: importTab === 'ai' ? '2px solid var(--accent-primary)' : 'none', borderRadius: 0, paddingBottom: '8px' }}
+                  style={{ background: 'none', borderBottom: importTab === 'ai' ? '2px solid var(--color-primary)' : 'none', borderRadius: 0, paddingBottom: '8px' }}
                   onClick={() => setImportTab('ai')}
                 >
                   🤖 AI Story Generator
                 </button>
                 <button
                   className={`level-btn ${importTab === 'news' ? 'active' : ''}`}
-                  style={{ background: 'none', borderBottom: importTab === 'news' ? '2px solid var(--accent-primary)' : 'none', borderRadius: 0, paddingBottom: '8px' }}
+                  style={{ background: 'none', borderBottom: importTab === 'news' ? '2px solid var(--color-primary)' : 'none', borderRadius: 0, paddingBottom: '8px' }}
                   onClick={() => setImportTab('news')}
                 >
                   📰 VnExpress News Importer
@@ -436,7 +490,7 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
                         placeholder="e.g., Coffee culture, Hanoi Train Street, Autumn weather"
                         value={aiTopic}
                         onChange={(e) => setAiTopic(e.target.value)}
-                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}
+                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-glass)', color: 'var(--text-primary)' }}
                         disabled={isImporting}
                       />
                     </div>
@@ -445,7 +499,7 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
                       <select
                         value={aiLevel}
                         onChange={(e) => setAiLevel(e.target.value)}
-                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}
+                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-glass)', color: 'var(--text-primary)' }}
                         disabled={isImporting}
                       >
                         <option value="Beginner" style={{ background: '#222' }}>Beginner</option>
@@ -474,7 +528,7 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
                       <select
                         value={newsFeed}
                         onChange={(e) => setNewsFeed(e.target.value)}
-                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}
+                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-glass)', color: 'var(--text-primary)' }}
                         disabled={isImporting || !!customNewsUrl}
                       >
                         <option value="https://vnexpress.net/rss/du-lich.rss" style={{ background: '#222' }}>🏝️ Du lịch (Travel News)</option>
@@ -485,15 +539,38 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
                     </div>
                     <div style={{ alignSelf: 'center', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>— OR —</div>
                     <div>
-                      <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>Paste custom VnExpress article link</label>
+                      <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>Paste custom Vietnamese article link</label>
                       <input
                         type="url"
                         placeholder="https://vnexpress.net/du-lich-viet-nam-..."
                         value={customNewsUrl}
                         onChange={(e) => setCustomNewsUrl(e.target.value)}
-                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-color)', color: 'var(--text-primary)' }}
+                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-glass)', color: 'var(--text-primary)' }}
                         disabled={isImporting}
                       />
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={simplifyNews}
+                          onChange={(e) => setSimplifyNews(e.target.checked)}
+                          disabled={isImporting}
+                        />
+                        Simplify with Local AI (Ollama) to:
+                      </label>
+                      {simplifyNews && (
+                        <select
+                          value={newsTargetLevel}
+                          onChange={(e) => setNewsTargetLevel(e.target.value)}
+                          style={{ padding: '6px 10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-glass)', color: 'var(--text-primary)' }}
+                          disabled={isImporting}
+                        >
+                          <option value="Beginner" style={{ background: '#222' }}>Beginner</option>
+                          <option value="Intermediate" style={{ background: '#222' }}>Intermediate</option>
+                          <option value="Advanced" style={{ background: '#222' }}>Advanced</option>
+                        </select>
+                      )}
                     </div>
                     <button
                       type="submit"
@@ -532,7 +609,7 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
               Loading reading lounge materials...
             </div>
           ) : filteredArticles.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px', background: 'rgba(255,255,255,0.02)', borderRadius: '12px', border: '1px dashed var(--border-color)' }}>
+            <div style={{ textAlign: 'center', padding: '40px', background: 'rgba(255,255,255,0.02)', borderRadius: '12px', border: '1px dashed var(--border-glass)' }}>
               <span style={{ fontSize: '2.5rem', display: 'block', marginBottom: '8px' }}>📖</span>
               <p style={{ color: 'var(--text-secondary)', marginBottom: '12px' }}>No articles found for the "{activeLevel}" level.</p>
               <button className="btn btn-secondary btn-sm" onClick={() => setShowImporter(true)}>
@@ -561,17 +638,26 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
         </div>
       ) : (
         <div>
-          <button
-            className="btn btn-secondary article-back-btn"
-            style={{ marginBottom: '20px' }}
-            onClick={() => {
-              setSelectedArticle(null);
-              setHighlightedWord(null);
-              setTranslatorState({ ...translatorState, isOpen: false });
-            }}
-          >
-            &larr; Back to Articles
-          </button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
+            <button
+              className="btn btn-secondary article-back-btn"
+              onClick={() => {
+                setSelectedArticle(null);
+                setHighlightedWord(null);
+                setTranslatorState({ ...translatorState, isOpen: false });
+              }}
+            >
+              &larr; Back to Articles
+            </button>
+            {onAskTutor && (
+              <button
+                className="btn btn-primary"
+                onClick={() => onAskTutor(selectedArticle)}
+              >
+                🤖 Ask AI Tutor about this article
+              </button>
+            )}
+          </div>
 
           <div className="reading-layout">
             <div className="article-viewer">
@@ -600,7 +686,18 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
               ) : (
                 <div className="translation-result">
                   <div className="trans-word-header">
-                    <span className="trans-word">{translatorState.word}</span>
+                    <div>
+                      <span className="trans-word">{translatorState.word}</span>
+                      {translatorState.engine && (
+                        <div style={{ fontSize: '0.72rem', color: translatorState.engine === 'ollama' ? 'var(--color-primary)' : 'var(--text-muted)', marginTop: '2px' }}>
+                          {translatorState.engine === 'ollama'
+                            ? `Local AI · ${translatorState.model || 'Ollama'}`
+                            : translatorState.engine === 'dictionary'
+                              ? 'Built-in Dictionary'
+                              : 'Google Translate'}
+                        </div>
+                      )}
+                    </div>
                     <button
                       className="btn-audio"
                       title="Pronounce Word"
@@ -610,9 +707,33 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
                     </button>
                   </div>
                   <p className="trans-definition">{translatorState.definition}</p>
-                  <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                    Pronunciation: {translatorState.pronunciation}
-                  </p>
+                  {translatorState.pronunciation && (
+                    <p style={{ fontSize: '0.85rem', color: 'var(--color-secondary)', fontStyle: 'italic' }}>
+                      Pronunciation: {translatorState.pronunciation}
+                    </p>
+                  )}
+
+                  {(translatorState.literalMeaning || translatorState.pronounNote || translatorState.dialectNote || translatorState.sinoVietNote || translatorState.dialectDiff) && (
+                    <div style={{ background: 'rgba(16, 185, 129, 0.06)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '10px', padding: '12px', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {translatorState.literalMeaning && (
+                        <p><strong>Literal:</strong> {translatorState.literalMeaning}</p>
+                      )}
+                      {translatorState.pronounNote && (
+                        <p><strong>Pronoun / Register:</strong> {translatorState.pronounNote}</p>
+                      )}
+                      {translatorState.dialectDiff && (
+                        <p>
+                          <strong>North / South:</strong> {translatorState.dialectDiff.northern} (Bắc) vs. {translatorState.dialectDiff.southern} (Nam)
+                        </p>
+                      )}
+                      {translatorState.dialectNote && !translatorState.dialectDiff && (
+                        <p><strong>Dialect:</strong> {translatorState.dialectNote}</p>
+                      )}
+                      {translatorState.sinoVietNote && (
+                        <p><strong>Sino-Vietnamese:</strong> {translatorState.sinoVietNote}</p>
+                      )}
+                    </div>
+                  )}
 
                   <div className="trans-context">
                     <h5

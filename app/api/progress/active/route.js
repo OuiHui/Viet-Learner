@@ -18,15 +18,15 @@ export async function POST() {
         lastActiveDate.getDate()
       );
 
-      const diffTime = Math.abs(today - lastActiveDay);
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      const diffTime = today - lastActiveDay;
+      const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
 
       if (diffDays === 1) {
         updatedStreak += 1;
       } else if (diffDays > 1) {
         updatedStreak = 1;
       }
-      // If diffDays is 0, they already checked in today, keep the same streak
+      // If diffDays <= 0, they already checked in today, keep the same streak
     } else {
       updatedStreak = 1;
     }

@@ -96,7 +96,7 @@ export default function DictionaryView({ vocabulary, onVocabDeleted, setVocabula
       }
       timeoutRef.current = setTimeout(() => {
         setConfirmingDeleteId(null);
-      }, 15000);
+      }, 5000);
 
     }
   };
@@ -174,35 +174,30 @@ export default function DictionaryView({ vocabulary, onVocabDeleted, setVocabula
   };
 
 
-  // Helper to highlight the target word in context sentence
+  // Helper to highlight the target word in context sentence (Unicode-safe for Vietnamese diacritics)
   const renderHighlightedSentence = (sentence, word) => {
     if (!sentence || !word) return sentence;
-    const escapedWord = word.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
-    const regex = new RegExp(`\\b${escapedWord}\\b`, 'gi');
+    const escapedWord = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(?<![\\p{L}\\p{M}])(${escapedWord})(?![\\p{L}\\p{M}])`, 'giu');
 
     const parts = sentence.split(regex);
-    const matches = sentence.match(regex);
+    if (parts.length === 1) return sentence;
 
-    if (!matches) return sentence;
-
-    return parts.reduce((acc, part, i) => {
-      return (
-        <>
-          {acc}
+    return parts.map((part, i) =>
+      i % 2 === 1 ? (
+        <strong
+          key={i}
+          style={{
+            color: 'var(--color-primary)',
+            textShadow: '0 0 4px var(--color-primary-glow)',
+          }}
+        >
           {part}
-          {matches[i] && (
-            <strong
-              style={{
-                color: 'var(--color-primary)',
-                textShadow: '0 0 4px var(--color-primary-glow)',
-              }}
-            >
-              {matches[i]}
-            </strong>
-          )}
-        </>
-      );
-    }, null);
+        </strong>
+      ) : (
+        <React.Fragment key={i}>{part}</React.Fragment>
+      )
+    );
   };
 
   // Filter vocabulary based on search query

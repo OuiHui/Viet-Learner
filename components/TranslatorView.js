@@ -111,7 +111,11 @@ export default function TranslatorView({ savedWords, categories = [], onVocabSav
         );
       }
 
-      if (config.saveToFlashcard) {
+      // /api/vocabulary already upserts a 'Context' flashcard, so skip duplicate POST when category === 'Context'
+      const shouldCreateSeparateCard =
+        config.saveToFlashcard && !(config.saveToVocab && config.category === 'Context');
+
+      if (shouldCreateSeparateCard) {
         promises.push(
           fetch('/api/flashcards', {
             method: 'POST',
@@ -285,8 +289,8 @@ export default function TranslatorView({ savedWords, categories = [], onVocabSav
             <div className="card-glass dialect-container-card">
               <div className="dialect-badge-header">
                 <span className="dialect-accent-tag">Dialect Variations</span>
-                <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                  Default Category: <strong>{result.dialectDiff.category}</strong>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  {result.engine === 'ollama' ? `Local AI · ${result.model}` : 'Dictionary Match'} · Default Category: <strong>{result.dialectDiff.category}</strong>
                 </span>
               </div>
 
@@ -336,7 +340,11 @@ export default function TranslatorView({ savedWords, categories = [], onVocabSav
               {/* Explanatory Notes */}
               <div className="dialect-notes-box">
                 <span className="note-icon">💡</span>
-                <p className="note-text">{result.dialectDiff.notes}</p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <p className="note-text">{result.dialectDiff.notes}</p>
+                  {result.pronounNote && <p className="note-text"><strong>Pronoun / Register:</strong> {result.pronounNote}</p>}
+                  {result.sinoVietNote && <p className="note-text"><strong>Sino-Vietnamese:</strong> {result.sinoVietNote}</p>}
+                </div>
               </div>
             </div>
           ) : (
@@ -344,10 +352,13 @@ export default function TranslatorView({ savedWords, categories = [], onVocabSav
             <div className="card-glass dialect-container-card" style={{ maxWidth: '640px', margin: '0 auto' }}>
               <div className="dialect-badge-header">
                 <span className="dialect-accent-tag-standard">Standard Translation</span>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                  {result.engine === 'ollama' ? `Local AI · ${result.model}` : 'Google Translate'}
+                </span>
               </div>
               
               <div style={{ textAlign: 'center', padding: '30px 0' }}>
-                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '15px', marginBottom: '15px' }}>
+                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '15px', marginBottom: '10px' }}>
                   <h2 className="standard-word" style={{ fontSize: '2.5rem', color: 'var(--color-primary)', fontWeight: '700' }}>
                     {result.translation}
                   </h2>
@@ -360,6 +371,24 @@ export default function TranslatorView({ savedWords, categories = [], onVocabSav
                     🔊
                   </button>
                 </div>
+
+                {result.pronunciation && (
+                  <p style={{ fontSize: '0.9rem', color: 'var(--color-secondary)', fontStyle: 'italic', marginBottom: '12px' }}>
+                    /{result.pronunciation}/
+                  </p>
+                )}
+
+                {(result.literalMeaning || result.pronounNote || result.dialectNote || result.sinoVietNote) && (
+                  <div className="dialect-notes-box" style={{ textAlign: 'left', marginTop: '14px' }}>
+                    <span className="note-icon">💡</span>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {result.literalMeaning && <p className="note-text"><strong>Literal:</strong> {result.literalMeaning}</p>}
+                      {result.pronounNote && <p className="note-text"><strong>Pronoun / Register:</strong> {result.pronounNote}</p>}
+                      {result.dialectNote && <p className="note-text"><strong>Dialect:</strong> {result.dialectNote}</p>}
+                      {result.sinoVietNote && <p className="note-text"><strong>Sino-Vietnamese:</strong> {result.sinoVietNote}</p>}
+                    </div>
+                  </div>
+                )}
                 
                 {(() => {
                   const sentence = result?.exampleSentence || generateFallbackSentence(result.translation, searchQuery).sentence;

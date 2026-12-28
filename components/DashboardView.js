@@ -23,6 +23,13 @@ export default function DashboardView({ progress, vocabCount, flashcardCount, on
   }
 
   recommendations.push({
+    title: 'Practice with AI Tutor (Local LLM)',
+    desc: 'Chat with a local Ollama tutor that reads your vocabulary, explains dialects & pronouns, and saves flashcards.',
+    icon: '🤖',
+    action: 'tutor',
+  });
+
+  recommendations.push({
     title: 'Review Flashcards Decks',
     desc: 'Check customized flashcard decks filtered by food, family, and custom categories.',
     icon: '🎴',

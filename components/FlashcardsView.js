@@ -297,7 +297,7 @@ export default function FlashcardsView({
       }
       deleteTimeoutRef.current = setTimeout(() => {
         setConfirmingDeleteId(null);
-      }, 15000);
+      }, 5000);
     }
   };
 
@@ -452,11 +452,11 @@ export default function FlashcardsView({
     }
   };
 
-  // Helper to replace card word in example sentence with blank line
+  // Helper to replace card word in example sentence with blank line (Unicode-safe for Vietnamese diacritics)
   const blankWordInExample = (exampleText, wordText) => {
     if (!exampleText || !wordText) return exampleText;
-    const escaped = wordText.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
-    const regex = new RegExp(`\\b${escaped}\\b`, 'gi');
+    const escaped = wordText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(?<![\\p{L}\\p{M}])${escaped}(?![\\p{L}\\p{M}])`, 'giu');
     return exampleText.replace(regex, '______');
   };
 

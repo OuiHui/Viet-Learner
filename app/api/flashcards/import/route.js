@@ -25,7 +25,7 @@ async function getTatoebaSentence(viWord) {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)'
       },
-      timeout: 2000
+      signal: AbortSignal.timeout(2500)
     });
     if (res.ok) {
       const json = await res.json();
@@ -94,8 +94,17 @@ export async function POST(req) {
       let translation = '';
 
       // Parse structures like "word : definition | example | translation"
-      if (entry.includes(':') || entry.includes('-')) {
-        const separator = entry.includes(':') ? ':' : '-';
+      // Prefer ":" or spaced " - " so hyphenated words/definitions aren't split accidentally
+      let separator = null;
+      if (entry.includes(':')) {
+        separator = ':';
+      } else if (entry.includes(' - ')) {
+        separator = ' - ';
+      } else if (entry.includes('-')) {
+        separator = '-';
+      }
+
+      if (separator) {
         const parts = entry.split(separator);
         word = parts[0].trim();
         
@@ -113,6 +122,9 @@ export async function POST(req) {
       // If definition is empty, auto-translate the word
       if (!definition) {
         definition = await googleTranslate(word, 'vi', 'en');
+      }
+      if (!word || !definition) {
+        continue;
       }
 
       // If example is empty, try getting one from Tatoeba or fallback template
