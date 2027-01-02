@@ -13,6 +13,12 @@ const rootDir = path.resolve(__dirname, '..');
 dotenv.config({ path: path.join(rootDir, '.env') });
 dotenv.config({ path: path.join(rootDir, '.env.local'), override: true });
 
+if (process.env.MONGODB_URI) {
+  console.log('Loaded MONGODB_URI from environment.');
+} else {
+  console.log('MONGODB_URI not set; will attempt local MongoDB or fall back to db.json.');
+}
+
 const distDir = path.join(rootDir, 'dist');
 if (fs.existsSync(distDir)) {
   app.use(express.static(distDir));
@@ -23,6 +29,18 @@ if (fs.existsSync(distDir)) {
 }
 
 const PORT = Number(process.env.PORT) || 3001;
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Viet Learner API server running at http://127.0.0.1:${PORT}`);
+});
+
+// Allow longer local LLM requests (e.g., graded passage generation) without premature resets
+server.setTimeout(180000);
+server.requestTimeout = 180000;
+
+server.on('error', (err) => {
+  console.error('Server error:', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection:', reason);
 });

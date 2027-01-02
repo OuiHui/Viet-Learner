@@ -1,7 +1,6 @@
 import express from 'express';
-import https from 'https';
 import db from '../lib/db.js';
-import { ARTICLES } from '../lib/articlesData.js';
+import { ARTICLES, DICTIONARY } from '../lib/articlesData.js';
 import {
   analyzePhraseWithOllama,
   extractJsonObject,
@@ -26,49 +25,154 @@ Rules:
 
 // --- Shared helpers ---
 
-function translateText(text, from = 'vi', to = 'en') {
-  return new Promise((resolve, reject) => {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&q=${encodeURIComponent(text)}`;
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
-    const req = https.get(url, { timeout: 5000 }, (res) => {
-      let data = '';
-      res.on('data', (chunk) => {
-        data += chunk;
-      });
-      res.on('end', () => {
-        try {
-          const json = JSON.parse(data);
-          if (json && json[0]) {
-            resolve(json[0].map((item) => item[0]).join(''));
-          } else {
-            reject(new Error('Invalid response structure from translation service'));
-          }
-        } catch (e) {
-          reject(e);
-        }
-      });
-    });
+async function parseJsonSafe(res, providerName) {
+  const raw = await res.text();
+  const trimmed = raw.trim();
+  if (!res.ok) {
+    throw new Error(`${providerName} returned HTTP ${res.status}`);
+  }
+  if (!trimmed || trimmed.startsWith('<')) {
+    throw new Error(`${providerName} returned HTML instead of JSON (HTTP ${res.status})`);
+  }
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    throw new Error(`${providerName} returned invalid JSON`);
+  }
+}
 
-    req.on('error', reject);
-    req.on('timeout', () => {
-      req.destroy(new Error('Translation service timed out'));
+function lookupLocalGlossary(text, from = 'vi', to = 'en') {
+  const key = (text || '').toLowerCase().trim();
+  if (!key) return null;
+
+  if (from === 'vi' && to === 'en') {
+    const entry = DICTIONARY[key];
+    if (entry?.definition) {
+      return {
+        translation: entry.definition,
+        pronunciation: entry.pronunciation || '',
+        engine: 'dictionary'
+      };
+    }
+  }
+
+  const dialectMatch = findDialectDifference(key);
+  if (dialectMatch) {
+    if (from === 'en' && to === 'vi') {
+      return {
+        translation: dialectMatch.southern,
+        pronunciation: '',
+        dialectMatch,
+        engine: 'dictionary'
+      };
+    }
+    if (from === 'vi' && to === 'en' && Array.isArray(dialectMatch.keys) && dialectMatch.keys[0]) {
+      return {
+        translation: dialectMatch.keys[0],
+        pronunciation: '',
+        dialectMatch,
+        engine: 'dictionary'
+      };
+    }
+  }
+
+  return null;
+}
+
+async function translateText(text, from = 'vi', to = 'en') {
+  const encoded = encodeURIComponent(text);
+  const errors = [];
+
+  // 1. Google Translate (gtx)
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&q=${encoded}`;
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': BROWSER_USER_AGENT,
+        Accept: 'application/json, text/plain, */*'
+      },
+      signal: AbortSignal.timeout(6000)
     });
-  });
+    const json = await parseJsonSafe(res, 'Google Translate (gtx)');
+    if (Array.isArray(json?.[0])) {
+      const joined = json[0].map((item) => item?.[0] || '').join('').trim();
+      if (joined) return { text: joined, engine: 'google' };
+    }
+    throw new Error('Google Translate (gtx) returned empty result');
+  } catch (err) {
+    errors.push(err.message);
+  }
+
+  // 2. Google Translate (dict-chrome-ex endpoint)
+  try {
+    const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${from}&tl=${to}&q=${encoded}`;
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': BROWSER_USER_AGENT,
+        Accept: 'application/json, text/plain, */*'
+      },
+      signal: AbortSignal.timeout(6000)
+    });
+    const json = await parseJsonSafe(res, 'Google Translate (chrome)');
+    if (Array.isArray(json) && json.length > 0) {
+      const first = json[0];
+      const joined = typeof first === 'string'
+        ? first.trim()
+        : Array.isArray(first)
+          ? first[0]
+          : '';
+      if (joined) return { text: String(joined).trim(), engine: 'google' };
+    }
+    throw new Error('Google Translate (chrome) returned empty result');
+  } catch (err) {
+    errors.push(err.message);
+  }
+
+  // 3. MyMemory free fallback API
+  try {
+    const url = `https://api.mymemory.translated.net/get?q=${encoded}&langpair=${encodeURIComponent(from)}|${encodeURIComponent(to)}`;
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': BROWSER_USER_AGENT,
+        Accept: 'application/json'
+      },
+      signal: AbortSignal.timeout(7000)
+    });
+    const json = await parseJsonSafe(res, 'MyMemory');
+    const translated = json?.responseData?.translatedText;
+    if (
+      translated &&
+      typeof translated === 'string' &&
+      !/MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(translated)
+    ) {
+      return { text: translated.trim(), engine: 'mymemory' };
+    }
+    throw new Error('MyMemory returned empty or rate-limited response');
+  } catch (err) {
+    errors.push(err.message);
+  }
+
+  const combined = errors.join(' | ');
+  console.warn('All external translation providers failed:', combined);
+  const err = new Error(
+    'Translation services are temporarily unavailable (rate-limited or blocked). Start Ollama locally for offline contextual translation.'
+  );
+  err.code = 'TRANSLATE_UNAVAILABLE';
+  err.details = combined;
+  throw err;
 }
 
 async function googleTranslateFetch(text, from = 'vi', to = 'en', fallback = '') {
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&q=${encodeURIComponent(text)}`;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
-    if (!res.ok) throw new Error('Google Translate API error');
-    const json = await res.json();
-    if (json && json[0]) {
-      return json[0].map((item) => item[0]).join('');
-    }
+    const result = await translateText(text, from, to);
+    return result.text || fallback;
   } catch (err) {
-    console.error('Google Translate failed:', err);
+    console.warn('Background translation failed:', err.message);
+    return fallback;
   }
-  return fallback;
 }
 
 function findDialectDifference(word) {
@@ -244,8 +348,8 @@ app.post('/api/articles', async (req, res) => {
 });
 
 app.post('/api/articles/generate', async (req, res) => {
-  await db.connect();
   try {
+    await db.connect();
     const { topic, level, useSavedVocab = true, model } = req.body || {};
     if (!topic || !level) {
       return res.status(400).json({ error: 'topic and level are required' });
@@ -395,8 +499,8 @@ Ensure the "sentences" array contains between 4 and 8 sentences. The "vocab" arr
 });
 
 app.post('/api/articles/scrape', async (req, res) => {
-  await db.connect();
   try {
+    await db.connect();
     const { url, simplify = false, targetLevel = 'Intermediate', model } = req.body || {};
     if (!url) {
       return res.status(400).json({ error: 'URL is required' });
@@ -915,7 +1019,40 @@ app.post('/api/translate', async (req, res) => {
       }
     }
 
-    const translatedText = await translateText(text, fromLang, toLang);
+    const localMatch = lookupLocalGlossary(text, fromLang, toLang);
+    let translatedText = '';
+    let translationEngine = 'google';
+
+    try {
+      const translated = await translateText(text, fromLang, toLang);
+      translatedText = translated.text;
+      translationEngine = translated.engine;
+    } catch (externalErr) {
+      if (localMatch) {
+        const dialectMatch = localMatch.dialectMatch || staticDialectMatch;
+        return res.json({
+          translation: localMatch.translation,
+          compoundWord: text,
+          pronunciation: localMatch.pronunciation || '',
+          dialectDiff: dialectMatch
+            ? {
+                hasDiff: true,
+                northern: dialectMatch.northern,
+                southern: dialectMatch.southern,
+                category: dialectMatch.category,
+                notes: dialectMatch.notes,
+                contextSentence: dialectMatch.contextSentence,
+                contextTranslation: dialectMatch.contextTranslation
+              }
+            : null,
+          exampleSentence: dialectMatch?.contextSentence || null,
+          exampleTranslation: dialectMatch?.contextTranslation || null,
+          engine: 'dictionary'
+        });
+      }
+      throw externalErr;
+    }
+
     const dialectMatch = staticDialectMatch || (fromLang === 'vi' ? findDialectDifference(translatedText) : null);
 
     let dialectDiff = null;
@@ -958,7 +1095,8 @@ app.post('/api/translate', async (req, res) => {
         const englishSentence = templates[templateIndex].replace('[word]', englishWord.toLowerCase());
 
         try {
-          exampleSentence = await translateText(englishSentence, 'en', 'vi');
+          const exRes = await translateText(englishSentence, 'en', 'vi');
+          exampleSentence = exRes.text;
           exampleTranslation = englishSentence;
         } catch {
           exampleSentence = `Tôi muốn học từ "${vietnameseWord}" ngày hôm nay.`;
@@ -973,11 +1111,12 @@ app.post('/api/translate', async (req, res) => {
       dialectDiff,
       exampleSentence,
       exampleTranslation,
-      engine: 'google'
+      engine: translationEngine
     });
   } catch (err) {
-    console.error('Translation error:', err);
-    res.status(500).json({ error: 'Translation failed: ' + err.message });
+    console.error('Translation error:', err.message);
+    const status = err.code === 'TRANSLATE_UNAVAILABLE' ? 502 : 500;
+    res.status(status).json({ error: err.message || 'Translation failed.' });
   }
 });
 
@@ -1074,6 +1213,13 @@ app.delete('/api/vocabulary/:id', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// Global JSON error handler so unexpected errors return JSON instead of resetting sockets
+app.use((err, _req, res, _next) => {
+  console.error('Unhandled API error:', err);
+  if (res.headersSent) return;
+  res.status(500).json({ error: err?.message || 'Internal server error' });
 });
 
 export default app;

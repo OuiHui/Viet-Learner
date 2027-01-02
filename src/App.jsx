@@ -5,7 +5,64 @@ import FlashcardsView from '../components/FlashcardsView';
 import DictionaryView from '../components/DictionaryView';
 import TranslatorView from '../components/TranslatorView';
 import TutorView from '../components/TutorView';
+import {
+  IconHome,
+  IconBookOpen,
+  IconBookmark,
+  IconLayers,
+  IconLanguages,
+  IconMessageCircle,
+  IconFlame,
+  IconMenu,
+  IconSun,
+  IconMoon,
+} from '../components/Icons';
 
+const NAV_GROUPS = [
+  {
+    label: 'Study',
+    items: [
+      { id: 'dashboard', label: 'Overview', Icon: IconHome },
+      { id: 'reading', label: 'Reading Lounge', Icon: IconBookOpen },
+      { id: 'dictionary', label: 'Context Dictionary', Icon: IconBookmark },
+      { id: 'flashcards', label: 'Decks & Cards', Icon: IconLayers },
+    ],
+  },
+  {
+    label: 'Tools',
+    items: [
+      { id: 'translator', label: 'Translator', Icon: IconLanguages },
+      { id: 'tutor', label: 'Tutor', Icon: IconMessageCircle },
+    ],
+  },
+];
+
+const VIEW_META = {
+  dashboard: {
+    title: 'Overview',
+    subtitle: 'Your reading progress and suggested next steps',
+  },
+  reading: {
+    title: 'Reading Lounge',
+    subtitle: 'Tap any word to see its meaning in context and save it to your notes',
+  },
+  dictionary: {
+    title: 'Context Dictionary',
+    subtitle: 'Saved words paired with the sentences where you first met them',
+  },
+  flashcards: {
+    title: 'Decks & Cards',
+    subtitle: 'Organize saved terms by topic and review with flashcards',
+  },
+  translator: {
+    title: 'Translator',
+    subtitle: 'Compare Northern and Southern usage with notes and examples',
+  },
+  tutor: {
+    title: 'Tutor',
+    subtitle: 'Local Ollama conversation with access to your vocabulary and decks',
+  },
+};
 
 export default function AppHome() {
   const [activeView, setActiveView] = useState('dashboard');
@@ -17,8 +74,25 @@ export default function AppHome() {
   const [loading, setLoading] = useState(true);
   const [ollamaOnline, setOllamaOnline] = useState(null);
   const [tutorArticleContext, setTutorArticleContext] = useState(null);
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem('vl-theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch {}
+    return 'dark';
+  });
 
-  // Load all user metrics and database items
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('vl-theme', theme);
+    } catch {}
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
   const loadAllData = useCallback(async () => {
     try {
       const [progRes, vocabRes, cardsRes, catsRes] = await Promise.all([
@@ -47,7 +121,6 @@ export default function AppHome() {
     }
   }, []);
 
-  // Perform active check-in on mount, then reload metrics and probe local Ollama
   useEffect(() => {
     const initializeApp = async () => {
       try {
@@ -92,181 +165,127 @@ export default function AppHome() {
     setSidebarOpen(false);
   };
 
-
   const handleAskTutor = useCallback((article) => {
     setTutorArticleContext(article);
     setActiveView('tutor');
     setSidebarOpen(false);
   }, []);
 
-  // Render view-specific headers dynamically
-  const getViewTitle = () => {
-    switch (activeView) {
-      case 'dashboard':
-        return 'Dashboard';
-      case 'reading':
-        return 'Reading Lounge';
-      case 'dictionary':
-        return 'Context Dictionary';
-      case 'flashcards':
-        return 'Vocab & Decks';
-      case 'translator':
-        return 'English Translator';
-      case 'tutor':
-        return 'AI Tutor (Local LLM)';
-      default:
-        return 'Learn Vietnamese';
-    }
-  };
-
-  const getViewSubtitle = () => {
-    switch (activeView) {
-      case 'dashboard':
-        return 'Study recommendations & streak overview';
-      case 'reading':
-        return 'Learn words directly from real context sentences';
-      case 'dictionary':
-        return 'Review saved words alongside the exact sentences where you met them';
-      case 'flashcards':
-        return 'Premium Quizlet-style vocabulary list and study decks';
-      case 'translator':
-        return 'Translate words, compare Northern/Southern dialects & analyze nuance';
-      case 'tutor':
-        return 'Private Ollama-powered tutor with tool access to your vocabulary and decks';
-      default:
-        return 'Learn from Context, not in Isolation';
-    }
-  };
-
-
   const savedWordList = useMemo(() => vocabulary.map((v) => v.word.toLowerCase()), [vocabulary]);
+  const meta = VIEW_META[activeView] || VIEW_META.dashboard;
+  const streakCount = progress?.streak || 0;
 
   return (
     <div className="app-container">
-      {/* Mobile view header */}
+      {/* Mobile Header */}
       <div className="mobile-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div className="logo-icon">V</div>
-          <div className="logo-text">Viet Learner</div>
-        </div>
-        <button className="menu-toggle" onClick={() => setSidebarOpen(!sidebarOpen)}>
-          &#9776;
+        <button type="button" className="brand-link" onClick={() => handleNavigate('dashboard')}>
+          <span className="logo-mark">V</span>
+          <span className="logo-text">Viet Learner</span>
+        </button>
+        <button
+          type="button"
+          className="menu-toggle"
+          aria-label="Toggle navigation"
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+        >
+          <IconMenu size={18} />
         </button>
       </div>
+
+      {/* Mobile Backdrop */}
+      <div
+        className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`}
+        onClick={() => setSidebarOpen(false)}
+      />
 
       {/* Sidebar Navigation */}
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
-          <div className="logo-icon">V</div>
-          <div className="logo-text">Viet Learner</div>
+          <button type="button" className="brand-link" onClick={() => handleNavigate('dashboard')}>
+            <span className="logo-mark">V</span>
+            <div>
+              <div className="logo-text">Viet Learner</div>
+              <div className="logo-sub">Tiếng Việt</div>
+            </div>
+          </button>
         </div>
 
-        <nav className="sidebar-nav">
-          <div
-            className={`nav-item ${activeView === 'dashboard' ? 'active' : ''}`}
-            onClick={() => handleNavigate('dashboard')}
-          >
-            <span>📊 Dashboard</span>
-          </div>
-          <div
-            className={`nav-item ${activeView === 'reading' ? 'active' : ''}`}
-            onClick={() => handleNavigate('reading')}
-          >
-            <span>📚 Reading Lounge</span>
-          </div>
-          <div
-            className={`nav-item ${activeView === 'dictionary' ? 'active' : ''}`}
-            onClick={() => handleNavigate('dictionary')}
-          >
-            <span>📖 Context Dictionary</span>
-          </div>
-          <div
-            className={`nav-item ${activeView === 'flashcards' ? 'active' : ''}`}
-            onClick={() => handleNavigate('flashcards')}
-          >
-            <span>🎴 Vocab & Decks</span>
-          </div>
-
-          <div
-            className={`nav-item ${activeView === 'translator' ? 'active' : ''}`}
-            onClick={() => handleNavigate('translator')}
-          >
-            <span>🌐 Translator</span>
-          </div>
-
-          <div
-            className={`nav-item ${activeView === 'tutor' ? 'active' : ''}`}
-            onClick={() => handleNavigate('tutor')}
-          >
-            <span>🤖 AI Tutor</span>
-          </div>
+        <nav className="sidebar-nav" aria-label="Main navigation">
+          {NAV_GROUPS.map((group) => (
+            <React.Fragment key={group.label}>
+              <div className="nav-section-label">{group.label}</div>
+              {group.items.map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`nav-item ${activeView === id ? 'active' : ''}`}
+                  onClick={() => handleNavigate(id)}
+                  aria-current={activeView === id ? 'page' : undefined}
+                >
+                  <Icon size={17} />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </React.Fragment>
+          ))}
         </nav>
 
-        <div className="sidebar-footer" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
-          <button
-            type="button"
-            onClick={() => handleNavigate('tutor')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              padding: '7px 12px',
-              borderRadius: 'var(--radius-full)',
-              background: ollamaOnline ? 'rgba(16, 185, 129, 0.1)' : 'rgba(255, 255, 255, 0.04)',
-              border: `1px solid ${ollamaOnline ? 'rgba(16, 185, 129, 0.3)' : 'var(--border-glass)'}`,
-              color: ollamaOnline ? 'var(--color-primary-hover)' : 'var(--text-secondary)',
-              fontSize: '0.78rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            <span
-              style={{
-                width: '7px',
-                height: '7px',
-                borderRadius: '50%',
-                backgroundColor: ollamaOnline === null ? 'var(--color-accent)' : ollamaOnline ? 'var(--color-primary)' : 'var(--text-muted)',
-              }}
-            />
-            {ollamaOnline === null ? 'Checking Ollama...' : ollamaOnline ? 'Local LLM Ready' : 'Local LLM Offline'}
+        <div className="sidebar-footer">
+          <button type="button" className="status-row" onClick={toggleTheme}>
+            <span className="status-row-left">
+              {theme === 'dark' ? <IconSun size={14} /> : <IconMoon size={14} />}
+              <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+            </span>
           </button>
-          <div className="streak-pill">
-            <span>🔥</span> <span>{progress.streak}</span> Day Streak
+
+          <button type="button" className="status-row" onClick={() => handleNavigate('tutor')}>
+            <span className="status-row-left">
+              <span
+                className={`status-dot ${
+                  ollamaOnline === null ? 'checking' : ollamaOnline ? 'online' : 'offline'
+                }`}
+              />
+              <span>Local Ollama</span>
+            </span>
+            <span style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+              {ollamaOnline === null ? '...' : ollamaOnline ? 'Ready' : 'Offline'}
+            </span>
+          </button>
+
+          <div className="streak-row">
+            <span className="streak-row-left">
+              <IconFlame size={15} />
+              <span>Streak</span>
+            </span>
+            <span className="streak-count">
+              {streakCount} {streakCount === 1 ? 'day' : 'days'}
+            </span>
           </div>
         </div>
       </aside>
 
-      {/* Main Content Pane */}
+      {/* Main Content */}
       <main className="main-content">
         <header className="content-header">
           <div>
-            <h1 className="page-title">{getViewTitle()}</h1>
-            <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-              {getViewSubtitle()}
-            </div>
+            <h1 className="page-title">{meta.title}</h1>
+            <p className="page-subtitle">{meta.subtitle}</p>
           </div>
         </header>
 
         <div className="content-body">
           {loading ? (
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-                height: '60%',
-                color: 'var(--text-secondary)',
-                fontStyle: 'italic',
-              }}
-            >
-              Loading Viet Learner modules...
+            <div className="loading-state">
+              <span className="spinner" />
+              <span>Loading your study desk…</span>
             </div>
           ) : (
             <>
               {activeView === 'dashboard' && (
                 <DashboardView
                   progress={progress}
+                  vocabulary={vocabulary}
                   vocabCount={vocabulary.length}
                   flashcardCount={flashcards.length}
                   onNavigate={handleNavigate}

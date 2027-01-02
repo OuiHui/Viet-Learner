@@ -1,6 +1,22 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  IconPlus,
+  IconClose,
+  IconShuffle,
+  IconUpload,
+  IconSearch,
+  IconVolume,
+  IconStar,
+  IconEdit,
+  IconTrash,
+  IconArrowLeft,
+  IconArrowRight,
+  IconLayers,
+  IconCheck,
+  IconAlert,
+} from './Icons';
 
 export default function FlashcardsView({
   flashcards,
@@ -12,19 +28,16 @@ export default function FlashcardsView({
   const [showContextOnly, setShowContextOnly] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
-  
-  // Quizlet unified layout states
+
   const [studyMode, setStudyMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [practiceCards, setPracticeCards] = useState([]);
 
-  // Modals state
   const [isAddCatOpen, setIsAddCatOpen] = useState(false);
   const [isAddCardOpen, setIsAddCardOpen] = useState(false);
   const [isEditCardOpen, setIsEditCardOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
 
-  // Bulk import states
   const [importCategory, setImportCategory] = useState('General');
   const [importListText, setImportListText] = useState('');
   const [importingState, setImportingState] = useState(false);
@@ -33,7 +46,6 @@ export default function FlashcardsView({
   const [confirmingDeleteId, setConfirmingDeleteId] = useState(null);
   const deleteTimeoutRef = useRef(null);
 
-  // Form states
   const [newCatName, setNewCatName] = useState('');
   const [newCard, setNewCard] = useState({
     word: '',
@@ -59,7 +71,6 @@ export default function FlashcardsView({
 
   const audioRef = useRef(null);
 
-  // Cleanup delete timeout on unmount
   useEffect(() => {
     return () => {
       if (deleteTimeoutRef.current) {
@@ -68,7 +79,6 @@ export default function FlashcardsView({
     };
   }, []);
 
-  // Compute cards for list view
   const listCards = useMemo(() => {
     let cards = [...flashcards];
     if (activeCategory === 'Starred') {
@@ -76,7 +86,7 @@ export default function FlashcardsView({
     } else if (activeCategory !== 'All') {
       cards = cards.filter((c) => c.category === activeCategory);
     }
-    
+
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       cards = cards.filter(
@@ -89,7 +99,6 @@ export default function FlashcardsView({
     return cards;
   }, [activeCategory, flashcards, searchQuery]);
 
-  // Active card in practice mode
   const activeCard = practiceCards[currentIndex];
 
   const selectCategory = (cat) => {
@@ -99,7 +108,7 @@ export default function FlashcardsView({
   };
 
   const startPractice = (shouldShuffle = false) => {
-    let cards = [...listCards];
+    const cards = [...listCards];
     if (shouldShuffle) {
       for (let i = cards.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -123,7 +132,7 @@ export default function FlashcardsView({
         if (nextIndex >= practiceCards.length) nextIndex = 0;
         return nextIndex;
       });
-    }, 150); // small delay to match flip transition
+    }, 150);
   };
 
   const shuffleDeck = () => {
@@ -142,7 +151,6 @@ export default function FlashcardsView({
     }, 150);
   };
 
-  // Speaker text-to-speech helper
   const speakText = (text, e) => {
     if (e) e.stopPropagation();
     if (audioRef.current) {
@@ -173,7 +181,6 @@ export default function FlashcardsView({
     if (!card) return;
     const updatedStarred = !card.starred;
 
-    // Optimistic UI update
     setFlashcards((prev) =>
       prev.map((c) => (c._id === cardId ? { ...c, starred: updatedStarred } : c))
     );
@@ -195,7 +202,6 @@ export default function FlashcardsView({
         }),
       });
       if (!res.ok) {
-        // Revert
         setFlashcards((prev) =>
           prev.map((c) => (c._id === cardId ? { ...c, starred: !updatedStarred } : c))
         );
@@ -205,7 +211,7 @@ export default function FlashcardsView({
         const err = await res.json();
         alert(err.error || 'Failed to update star status');
       } else {
-        onFlashcardsChange(); // trigger background sync
+        onFlashcardsChange();
       }
     } catch (err) {
       setFlashcards((prev) =>
@@ -231,7 +237,7 @@ export default function FlashcardsView({
       if (res.ok) {
         setNewCatName('');
         setIsAddCatOpen(false);
-        onFlashcardsChange(); // update categories lists
+        onFlashcardsChange();
       } else {
         const err = await res.json();
         alert(err.error || 'Failed to create category');
@@ -243,7 +249,7 @@ export default function FlashcardsView({
 
   const handleDeleteCategory = async (cat, e) => {
     e.stopPropagation();
-    if (confirm(`Are you sure you want to delete "${cat}"? Cards inside will move to General.`)) {
+    if (confirm(`Delete "${cat}"? Cards inside will move to General.`)) {
       try {
         const res = await fetch(`/api/categories/${encodeURIComponent(cat)}`, {
           method: 'DELETE',
@@ -271,9 +277,8 @@ export default function FlashcardsView({
       setConfirmingDeleteId(null);
 
       const backupCards = [...flashcards];
-      // Optimistic delete
-      setFlashcards(prev => prev.filter(c => c._id !== cardId));
-      setPracticeCards(prev => prev.filter(c => c._id !== cardId));
+      setFlashcards((prev) => prev.filter((c) => c._id !== cardId));
+      setPracticeCards((prev) => prev.filter((c) => c._id !== cardId));
 
       try {
         const res = await fetch(`/api/flashcards/${cardId}`, {
@@ -325,20 +330,18 @@ export default function FlashcardsView({
       const res = await fetch('/api/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: textToTranslate.trim(), source: sourceLang, target: targetLang }),
+        body: JSON.stringify({
+          text: textToTranslate.trim(),
+          source: sourceLang,
+          target: targetLang,
+        }),
       });
       if (res.ok) {
         const data = await res.json();
         if (isEdit) {
-          setEditingCard((prev) => ({
-            ...prev,
-            [targetField]: data.translation
-          }));
+          setEditingCard((prev) => ({ ...prev, [targetField]: data.translation }));
         } else {
-          setNewCard((prev) => ({
-            ...prev,
-            [targetField]: data.translation
-          }));
+          setNewCard((prev) => ({ ...prev, [targetField]: data.translation }));
         }
       }
     } catch (err) {
@@ -368,7 +371,8 @@ export default function FlashcardsView({
         setNewCard({
           word: '',
           definition: '',
-          category: (activeCategory !== 'All' && activeCategory !== 'Starred') ? activeCategory : 'General',
+          category:
+            activeCategory !== 'All' && activeCategory !== 'Starred' ? activeCategory : 'General',
           example: '',
           translation: '',
         });
@@ -398,14 +402,14 @@ export default function FlashcardsView({
         const data = await res.json();
         setImportResultMsg({
           type: 'success',
-          text: `Successfully imported ${data.count} terms into deck "${importCategory}"!`
+          text: `Imported ${data.count} terms into "${importCategory}".`,
         });
         setImportListText('');
         onFlashcardsChange();
         setTimeout(() => {
           setIsImportOpen(false);
           setImportResultMsg({ type: '', text: '' });
-        }, 1500);
+        }, 1400);
       } else {
         const err = await res.json();
         setImportResultMsg({ type: 'error', text: err.error || 'Failed to import cards.' });
@@ -422,8 +426,9 @@ export default function FlashcardsView({
     if (!editingCard.word.trim() || !editingCard.definition.trim() || !editingCard.category) return;
 
     const backupCards = [...flashcards];
-    // Optimistic update
-    setFlashcards(prev => prev.map(c => c._id === editingCard._id ? { ...c, ...editingCard } : c));
+    setFlashcards((prev) =>
+      prev.map((c) => (c._id === editingCard._id ? { ...c, ...editingCard } : c))
+    );
     setIsEditCardOpen(false);
 
     try {
@@ -452,7 +457,6 @@ export default function FlashcardsView({
     }
   };
 
-  // Helper to replace card word in example sentence with blank line (Unicode-safe for Vietnamese diacritics)
   const blankWordInExample = (exampleText, wordText) => {
     if (!exampleText || !wordText) return exampleText;
     const escaped = wordText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -463,29 +467,27 @@ export default function FlashcardsView({
   return (
     <div className="page-section">
       <div className="flashcards-layout">
-        {/* Category filters sidebar */}
-        <div className="category-sidebar-wrapper">
-          <h3 style={{ fontFamily: 'var(--font-heading)', marginBottom: '12px', fontSize: '1.1rem' }}>
-            Decks
-          </h3>
+        {/* Decks sidebar */}
+        <aside>
+          <div className="deck-sidebar-title">Decks</div>
           <div className="category-sidebar">
             <div
               className={`cat-pill ${activeCategory === 'All' ? 'active' : ''}`}
               onClick={() => selectCategory('All')}
             >
-              <span>📂 All Decks</span>
-              <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>({flashcards.length})</span>
+              <span>All cards</span>
+              <span className="cat-count">{flashcards.length}</span>
             </div>
 
             <div
               className={`cat-pill ${activeCategory === 'Starred' ? 'active' : ''}`}
               onClick={() => selectCategory('Starred')}
             >
-              <span>⭐ Starred Terms</span>
-              <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>({flashcards.filter((c) => c.starred).length})</span>
+              <span>Starred</span>
+              <span className="cat-count">{flashcards.filter((c) => c.starred).length}</span>
             </div>
 
-            <div style={{ height: '1px', backgroundColor: 'var(--border-glass)', margin: '8px 0' }} />
+            <div className="deck-sidebar-divider" />
 
             {categories.map((cat) => {
               const count = flashcards.filter((c) => c.category === cat).length;
@@ -496,15 +498,19 @@ export default function FlashcardsView({
                   className={`cat-pill ${activeCategory === cat ? 'active' : ''}`}
                   onClick={() => selectCategory(cat)}
                 >
-                  <span>🏷️ {cat}</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>({count})</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {cat}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                    <span className="cat-count">{count}</span>
                     {!isSystem && (
                       <button
+                        type="button"
                         className="cat-delete-btn"
+                        aria-label={`Delete ${cat} deck`}
                         onClick={(e) => handleDeleteCategory(cat, e)}
                       >
-                        &times;
+                        <IconClose size={13} />
                       </button>
                     )}
                   </div>
@@ -514,170 +520,173 @@ export default function FlashcardsView({
           </div>
 
           <button
-            className="btn btn-secondary"
-            style={{ width: '100%', marginTop: '16px' }}
+            type="button"
+            className="btn btn-secondary btn-sm"
+            style={{ width: '100%', marginTop: '14px' }}
             onClick={() => setIsAddCatOpen(true)}
           >
-            ➕ New Category
+            <IconPlus size={14} />
+            <span>New deck</span>
           </button>
-        </div>
+        </aside>
 
-        {/* Card study or list interface */}
-        <div style={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
+        {/* Main deck area */}
+        <div style={{ minWidth: 0 }}>
           {!studyMode ? (
-            /* DECK LIST VIEW */
             <>
               <div className="deck-view-header">
-                <div className="deck-info">
+                <div className="deck-title-row">
                   <h2 className="deck-title">
-                    {activeCategory === 'All' ? (
-                      <span>📂 All Decks</span>
-                    ) : activeCategory === 'Starred' ? (
-                      <span>⭐ Starred Terms</span>
-                    ) : (
-                      <span>🏷️ {activeCategory}</span>
-                    )}
-                    <span className="deck-count-badge">{listCards.length} terms</span>
+                    {activeCategory === 'All'
+                      ? 'All cards'
+                      : activeCategory === 'Starred'
+                        ? 'Starred'
+                        : activeCategory}
                   </h2>
+                  <span className="deck-count-badge">
+                    {listCards.length} {listCards.length === 1 ? 'term' : 'terms'}
+                  </span>
                 </div>
-                
+
                 <div className="deck-actions">
                   <button
-                    className="btn btn-primary"
+                    type="button"
+                    className="btn btn-primary btn-sm"
                     disabled={listCards.length === 0}
                     onClick={() => startPractice(false)}
                   >
-                    🎴 Practice Flashcards
+                    Study deck
                   </button>
                   <button
-                    className="btn btn-secondary"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
                     disabled={listCards.length === 0}
                     onClick={() => startPractice(true)}
                   >
-                    🔀 Shuffle Practice
+                    <IconShuffle size={13} />
+                    <span>Shuffle</span>
                   </button>
                   <button
-                    className="btn btn-secondary"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
                     onClick={() => {
                       setNewCard((prev) => ({
                         ...prev,
-                        category: (activeCategory !== 'All' && activeCategory !== 'Starred') ? activeCategory : 'General'
+                        category:
+                          activeCategory !== 'All' && activeCategory !== 'Starred'
+                            ? activeCategory
+                            : 'General',
                       }));
                       setIsAddCardOpen(true);
                     }}
                   >
-                    ➕ Add Card
+                    <IconPlus size={13} />
+                    <span>Add card</span>
                   </button>
                   <button
-                    className="btn btn-secondary"
+                    type="button"
+                    className="btn btn-secondary btn-sm"
                     onClick={() => {
                       setImportCategory(
-                        (activeCategory !== 'All' && activeCategory !== 'Starred') ? activeCategory : 'General'
+                        activeCategory !== 'All' && activeCategory !== 'Starred'
+                          ? activeCategory
+                          : 'General'
                       );
                       setImportListText('');
                       setImportResultMsg({ type: '', text: '' });
                       setIsImportOpen(true);
                     }}
                   >
-                    📥 Bulk Import
+                    <IconUpload size={13} />
+                    <span>Import</span>
                   </button>
                 </div>
               </div>
 
-              {/* Search tool */}
-              <div style={{ marginBottom: '24px' }}>
-                <input
-                  type="text"
-                  className="form-input"
-                  style={{ width: '100%', maxWidth: '480px' }}
-                  placeholder="🔍 Search words or definitions in this deck..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
+              <div style={{ marginBottom: '18px' }}>
+                <div className="search-field">
+                  <span className="search-icon">
+                    <IconSearch size={15} />
+                  </span>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Filter cards in this deck…"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
               </div>
 
               {listCards.length === 0 ? (
-                <div
-                  className="card-glass"
-                  style={{
-                    width: '100%',
-                    minHeight: '260px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    textAlign: 'center',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  <span style={{ fontSize: '2.5rem', marginBottom: '12px' }}>🎴</span>
-                  <p>No cards in this deck view.</p>
-                  {activeCategory === 'Starred' ? (
-                    <p style={{ fontSize: '0.85rem', marginTop: '4px' }}>
-                      Star cards in other decks to see them in this playlist!
-                    </p>
-                  ) : (
-                    <p style={{ fontSize: '0.85rem', marginTop: '4px' }}>
-                      Click <strong>Add Card</strong> above or save vocabulary from the Reading Lounge!
-                    </p>
-                  )}
+                <div className="empty-state">
+                  <span className="empty-state-icon">
+                    <IconLayers size={20} />
+                  </span>
+                  <h3>No cards here yet</h3>
+                  <p>
+                    {activeCategory === 'Starred'
+                      ? 'Star terms from any deck to gather them here for quick review.'
+                      : 'Add a card manually, import a list, or save words from the Reading Lounge.'}
+                  </p>
                 </div>
               ) : (
-                <div className="quizlet-list-container">
+                <div className="term-list-container">
                   {listCards.map((card) => (
-                    <div key={card._id} className="quizlet-row-card">
-                      <div className="quizlet-card-content">
-                        <div className="quizlet-main-info">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span className="quizlet-word">{card.word}</span>
+                    <div key={card._id} className="term-row">
+                      <div className="term-row-main">
+                        <div className="term-row-pair">
+                          <div className="term-word-group">
+                            <span className="term-word">{card.word}</span>
                             <button
+                              type="button"
                               className="btn-audio"
-                              style={{ width: '28px', height: '28px', fontSize: '0.8rem' }}
+                              style={{ width: '28px', height: '28px' }}
+                              aria-label={`Pronounce ${card.word}`}
                               onClick={(e) => speakText(card.word, e)}
                             >
-                              🔊
+                              <IconVolume size={13} />
                             </button>
                           </div>
-                          <span className="quizlet-definition">{card.definition}</span>
+                          <span className="term-definition">{card.definition}</span>
                         </div>
                         {card.example && (
-                          <div className="quizlet-example-box">
-                            <p className="quizlet-sentence">{card.example}</p>
-                            <p className="quizlet-translation">{card.translation}</p>
+                          <div className="term-example-box">
+                            <p className="term-sentence">{card.example}</p>
+                            {card.translation && (
+                              <p className="term-translation">{card.translation}</p>
+                            )}
                           </div>
                         )}
                       </div>
 
-                      <div className="quizlet-actions">
+                      <div className="term-row-actions">
                         <button
                           type="button"
                           className={`star-btn ${card.starred ? 'starred' : ''}`}
                           onClick={(e) => toggleStar(card._id, e)}
-                          title={card.starred ? 'Unstar term' : 'Star term'}
+                          aria-label={card.starred ? 'Unstar term' : 'Star term'}
                         >
-                          {card.starred ? '★' : '☆'}
+                          <IconStar size={15} filled={card.starred} />
                         </button>
                         <button
                           type="button"
-                          className="btn btn-secondary"
-                          style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                          className="btn btn-ghost btn-sm"
+                          aria-label="Edit card"
                           onClick={(e) => handleEditCardClick(card, e)}
                         >
-                          ✏️ Edit
+                          <IconEdit size={14} />
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost"
-                          style={{
-                            color: 'var(--color-danger)',
-                            padding: '6px 12px',
-                            fontSize: '0.8rem',
-                            fontWeight: confirmingDeleteId === card._id ? '700' : '500',
-                            animation: confirmingDeleteId === card._id ? 'pulse-danger 1.1s infinite alternate ease-in-out' : 'none'
-                          }}
+                          className={`btn btn-danger-ghost btn-sm ${
+                            confirmingDeleteId === card._id ? 'confirming' : ''
+                          }`}
+                          aria-label="Delete card"
                           onClick={(e) => handleDeleteCardClick(card._id, e)}
                         >
-                          {confirmingDeleteId === card._id ? '⚠️ Confirm?' : '🗑️ Delete'}
+                          <IconTrash size={14} />
+                          {confirmingDeleteId === card._id && <span>Confirm</span>}
                         </button>
                       </div>
                     </div>
@@ -686,87 +695,78 @@ export default function FlashcardsView({
               )}
             </>
           ) : (
-            /* PRACTICE DECK VIEW */
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            <div className="study-stage">
               <div className="study-back-header">
-                <button className="btn-back-to-list" onClick={() => setStudyMode(false)}>
-                  ⬅️ Back to Deck List
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setStudyMode(false)}
+                >
+                  <IconArrowLeft size={14} />
+                  <span>Back to list</span>
                 </button>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', cursor: 'pointer' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                  <label className="save-checkbox-label">
                     <input
                       type="checkbox"
                       checked={showContextOnly}
                       onChange={(e) => setShowContextOnly(e.target.checked)}
-                      style={{ cursor: 'pointer' }}
                     />
-                    Context Blanks
+                    <span>Cloze blanks</span>
                   </label>
-                  <button className="btn btn-ghost" style={{ padding: '6px 12px' }} onClick={shuffleDeck}>
-                    🔀 Shuffle
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={shuffleDeck}>
+                    <IconShuffle size={14} />
+                    <span>Shuffle</span>
                   </button>
                 </div>
               </div>
 
               {practiceCards.length === 0 ? (
-                <div
-                  className="card-glass"
-                  style={{
-                    width: '100%',
-                    maxWidth: '480px',
-                    minHeight: '300px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    textAlign: 'center',
-                  }}
-                >
-                  <p>No cards inside this play queue.</p>
+                <div className="empty-state" style={{ width: '100%', maxWidth: '540px' }}>
+                  <p>No cards in this study session.</p>
                 </div>
               ) : (
                 <>
-                  {/* Card Container */}
                   <div
                     className={`flashcard-container ${isFlipped ? 'flipped' : ''}`}
                     onClick={() => setIsFlipped(!isFlipped)}
                   >
                     <div className="flashcard-inner">
-                      {/* Front */}
                       <div className="flashcard-front">
+                        <span className="flashcard-side-label">Vietnamese</span>
                         <button
                           type="button"
                           className={`star-btn study-star-btn ${activeCard?.starred ? 'starred' : ''}`}
                           onClick={(e) => toggleStar(activeCard?._id, e)}
-                          title={activeCard?.starred ? 'Unstar term' : 'Star term'}
+                          aria-label={activeCard?.starred ? 'Unstar term' : 'Star term'}
                         >
-                          {activeCard?.starred ? '★' : '☆'}
+                          <IconStar size={17} filled={activeCard?.starred} />
                         </button>
-                        
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', justifyContent: 'center' }}>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', justifyContent: 'center' }}>
                           <span className="flashcard-word">{activeCard?.word}</span>
                           <button
+                            type="button"
                             className="btn-audio"
-                            style={{ width: '32px', height: '32px', fontSize: '0.9rem' }}
+                            aria-label={`Pronounce ${activeCard?.word}`}
                             onClick={(e) => speakText(activeCard?.word, e)}
                           >
-                            🔊
+                            <IconVolume size={15} />
                           </button>
                         </div>
-                        <span className="flashcard-pronunciation">
-                          [{activeCard?.category}]
-                        </span>
+                        <span className="flashcard-category">{activeCard?.category}</span>
+                        <span className="flashcard-hint">Click card to flip</span>
                       </div>
-                      
-                      {/* Back */}
+
                       <div className="flashcard-back">
+                        <span className="flashcard-side-label">English</span>
                         <button
                           type="button"
                           className={`star-btn study-star-btn ${activeCard?.starred ? 'starred' : ''}`}
                           onClick={(e) => toggleStar(activeCard?._id, e)}
-                          title={activeCard?.starred ? 'Unstar term' : 'Star term'}
+                          aria-label={activeCard?.starred ? 'Unstar term' : 'Star term'}
                         >
-                          {activeCard?.starred ? '★' : '☆'}
+                          <IconStar size={17} filled={activeCard?.starred} />
                         </button>
 
                         <h3 className="flashcard-definition">{activeCard?.definition}</h3>
@@ -777,31 +777,36 @@ export default function FlashcardsView({
                                 ? blankWordInExample(activeCard.example, activeCard.word)
                                 : activeCard.example}
                             </p>
-                            <p className="flashcard-translation">{activeCard.translation}</p>
+                            {activeCard.translation && (
+                              <p className="flashcard-translation">{activeCard.translation}</p>
+                            )}
                           </div>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {/* Navigation Controls */}
                   <div className="deck-controls">
                     <button
+                      type="button"
                       className="btn btn-secondary"
                       onClick={(e) => navigateCard(-1, e)}
                       disabled={practiceCards.length <= 1}
                     >
-                      &larr; Previous
+                      <IconArrowLeft size={15} />
+                      <span>Previous</span>
                     </button>
                     <span className="card-counter">
                       {currentIndex + 1} / {practiceCards.length}
                     </span>
                     <button
+                      type="button"
                       className="btn btn-secondary"
                       onClick={(e) => navigateCard(1, e)}
                       disabled={practiceCards.length <= 1}
                     >
-                      Next &rarr;
+                      <span>Next</span>
+                      <IconArrowRight size={15} />
                     </button>
                   </div>
                 </>
@@ -812,45 +817,45 @@ export default function FlashcardsView({
       </div>
 
       {/* Add Category Modal */}
-      <div className={`modal-overlay ${isAddCatOpen ? 'open' : ''}`}>
-        <div className="modal-content">
-          <button className="modal-close" onClick={() => setIsAddCatOpen(false)}>
-            &times;
+      <div className={`modal-overlay ${isAddCatOpen ? 'open' : ''}`} onClick={() => setIsAddCatOpen(false)}>
+        <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+          <button type="button" className="modal-close" aria-label="Close modal" onClick={() => setIsAddCatOpen(false)}>
+            <IconClose size={18} />
           </button>
-          <h2 style={{ fontFamily: 'var(--font-heading)', marginBottom: '20px' }}>Create New Category</h2>
+          <h2 className="modal-title">New deck</h2>
           <form onSubmit={handleAddCategorySubmit}>
             <div className="form-group">
               <label htmlFor="newCatName" className="form-label">
-                Category Name
+                Deck name
               </label>
               <input
                 type="text"
                 id="newCatName"
                 className="form-input"
-                placeholder="e.g. Hobbies, Business..."
+                placeholder="e.g. Street food, Family, Work"
                 value={newCatName}
                 onChange={(e) => setNewCatName(e.target.value)}
                 required
               />
             </div>
             <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-              Create Category
+              Create deck
             </button>
           </form>
         </div>
       </div>
 
       {/* Add Flashcard Modal */}
-      <div className={`modal-overlay ${isAddCardOpen ? 'open' : ''}`}>
-        <div className="modal-content">
-          <button className="modal-close" onClick={() => setIsAddCardOpen(false)}>
-            &times;
+      <div className={`modal-overlay ${isAddCardOpen ? 'open' : ''}`} onClick={() => setIsAddCardOpen(false)}>
+        <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+          <button type="button" className="modal-close" aria-label="Close modal" onClick={() => setIsAddCardOpen(false)}>
+            <IconClose size={18} />
           </button>
-          <h2 style={{ fontFamily: 'var(--font-heading)', marginBottom: '20px' }}>Add Custom Flashcard</h2>
+          <h2 className="modal-title">Add flashcard</h2>
           <form onSubmit={handleAddCardSubmit}>
             <div className="form-group">
               <label htmlFor="newCardWord" className="form-label">
-                Vietnamese Word
+                Vietnamese word
               </label>
               <div className="input-group-row">
                 <input
@@ -868,13 +873,13 @@ export default function FlashcardsView({
                   onClick={() => translateField('word', 'definition', 'vi', 'en')}
                   disabled={isTranslating.word}
                 >
-                  {isTranslating.word ? '...' : '✨ to English'}
+                  {isTranslating.word ? '…' : '→ EN'}
                 </button>
               </div>
             </div>
             <div className="form-group">
               <label htmlFor="newCardDef" className="form-label">
-                English Translation
+                English meaning
               </label>
               <div className="input-group-row">
                 <input
@@ -892,13 +897,13 @@ export default function FlashcardsView({
                   onClick={() => translateField('definition', 'word', 'en', 'vi')}
                   disabled={isTranslating.definition}
                 >
-                  {isTranslating.definition ? '...' : '✨ to Vietnamese'}
+                  {isTranslating.definition ? '…' : '→ VI'}
                 </button>
               </div>
             </div>
             <div className="form-group">
               <label htmlFor="cardCategorySelect" className="form-label">
-                Category Deck
+                Deck
               </label>
               <select
                 id="cardCategorySelect"
@@ -916,7 +921,7 @@ export default function FlashcardsView({
             </div>
             <div className="form-group">
               <label htmlFor="newCardExample" className="form-label">
-                Example Sentence (Optional)
+                Example sentence (optional)
               </label>
               <div className="input-group-row">
                 <input
@@ -933,13 +938,13 @@ export default function FlashcardsView({
                   onClick={() => translateField('example', 'translation', 'vi', 'en')}
                   disabled={isTranslating.example}
                 >
-                  {isTranslating.example ? '...' : '✨ to English'}
+                  {isTranslating.example ? '…' : '→ EN'}
                 </button>
               </div>
             </div>
             <div className="form-group">
               <label htmlFor="newCardTrans" className="form-label">
-                Example Translation (Optional)
+                Example translation (optional)
               </label>
               <div className="input-group-row">
                 <input
@@ -956,28 +961,28 @@ export default function FlashcardsView({
                   onClick={() => translateField('translation', 'example', 'en', 'vi')}
                   disabled={isTranslating.translation}
                 >
-                  {isTranslating.translation ? '...' : '✨ to Vietnamese'}
+                  {isTranslating.translation ? '…' : '→ VI'}
                 </button>
               </div>
             </div>
             <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-              Save Flashcard
+              Save card
             </button>
           </form>
         </div>
       </div>
 
       {/* Edit Flashcard Modal */}
-      <div className={`modal-overlay ${isEditCardOpen ? 'open' : ''}`}>
-        <div className="modal-content">
-          <button className="modal-close" onClick={() => setIsEditCardOpen(false)}>
-            &times;
+      <div className={`modal-overlay ${isEditCardOpen ? 'open' : ''}`} onClick={() => setIsEditCardOpen(false)}>
+        <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+          <button type="button" className="modal-close" aria-label="Close modal" onClick={() => setIsEditCardOpen(false)}>
+            <IconClose size={18} />
           </button>
-          <h2 style={{ fontFamily: 'var(--font-heading)', marginBottom: '20px' }}>Edit Flashcard</h2>
+          <h2 className="modal-title">Edit flashcard</h2>
           <form onSubmit={handleEditCardSubmit}>
             <div className="form-group">
               <label htmlFor="editCardWord" className="form-label">
-                Vietnamese Word
+                Vietnamese word
               </label>
               <div className="input-group-row">
                 <input
@@ -995,13 +1000,13 @@ export default function FlashcardsView({
                   onClick={() => translateField('word', 'definition', 'vi', 'en', true)}
                   disabled={isTranslating.word}
                 >
-                  {isTranslating.word ? '...' : '✨ to English'}
+                  {isTranslating.word ? '…' : '→ EN'}
                 </button>
               </div>
             </div>
             <div className="form-group">
               <label htmlFor="editCardDef" className="form-label">
-                English Translation
+                English meaning
               </label>
               <div className="input-group-row">
                 <input
@@ -1019,13 +1024,13 @@ export default function FlashcardsView({
                   onClick={() => translateField('definition', 'word', 'en', 'vi', true)}
                   disabled={isTranslating.definition}
                 >
-                  {isTranslating.definition ? '...' : '✨ to Vietnamese'}
+                  {isTranslating.definition ? '…' : '→ VI'}
                 </button>
               </div>
             </div>
             <div className="form-group">
               <label htmlFor="editCardCategorySelect" className="form-label">
-                Category Deck
+                Deck
               </label>
               <select
                 id="editCardCategorySelect"
@@ -1043,7 +1048,7 @@ export default function FlashcardsView({
             </div>
             <div className="form-group">
               <label htmlFor="editCardExample" className="form-label">
-                Example Sentence (Optional)
+                Example sentence (optional)
               </label>
               <div className="input-group-row">
                 <input
@@ -1060,13 +1065,13 @@ export default function FlashcardsView({
                   onClick={() => translateField('example', 'translation', 'vi', 'en', true)}
                   disabled={isTranslating.example}
                 >
-                  {isTranslating.example ? '...' : '✨ to English'}
+                  {isTranslating.example ? '…' : '→ EN'}
                 </button>
               </div>
             </div>
             <div className="form-group">
               <label htmlFor="editCardTrans" className="form-label">
-                Example Translation (Optional)
+                Example translation (optional)
               </label>
               <div className="input-group-row">
                 <input
@@ -1083,66 +1088,65 @@ export default function FlashcardsView({
                   onClick={() => translateField('translation', 'example', 'en', 'vi', true)}
                   disabled={isTranslating.translation}
                 >
-                  {isTranslating.translation ? '...' : '✨ to Vietnamese'}
+                  {isTranslating.translation ? '…' : '→ VI'}
                 </button>
               </div>
             </div>
             <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-              Save Changes
+              Save changes
             </button>
           </form>
         </div>
       </div>
 
       {/* Bulk Import Modal */}
-      <div className={`modal-overlay ${isImportOpen ? 'open' : ''}`}>
-        <div className="modal-content" style={{ maxWidth: '600px' }}>
-          <button className="modal-close" onClick={() => setIsImportOpen(false)}>
-            &times;
+      <div className={`modal-overlay ${isImportOpen ? 'open' : ''}`} onClick={() => setIsImportOpen(false)}>
+        <div className="modal-content" style={{ maxWidth: '580px' }} onClick={(e) => e.stopPropagation()}>
+          <button type="button" className="modal-close" aria-label="Close modal" onClick={() => setIsImportOpen(false)}>
+            <IconClose size={18} />
           </button>
-          <h2 style={{ fontFamily: 'var(--font-heading)', marginBottom: '12px' }}>Bulk Import Vocab Deck</h2>
+          <h2 className="modal-title">Bulk import cards</h2>
           <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-            Paste a list of Vietnamese terms below (one per line, comma-separated, or semicolon-separated).
-            Optional: use <code>word : definition | example | translation</code> format for full custom entries.
+            Paste Vietnamese words separated by newlines, commas, or semicolons. You can also use{' '}
+            <code>word : definition | example | translation</code>.
           </p>
 
           <div style={{ marginBottom: '16px' }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '6px' }}>
-              Quick Templates (Click to fill)
-            </span>
+            <span className="form-label">Sample lists</span>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                style={{ padding: '4px 8px', fontSize: '0.75rem' }}
                 onClick={() => {
                   setImportCategory('Numbers');
-                  setImportListText('một : one, hai : two, ba : three, bốn : four, năm : five, sáu : six, bảy : seven, tám : eight, chín : nine, mười : ten');
+                  setImportListText(
+                    'một : one, hai : two, ba : three, bốn : four, năm : five, sáu : six, bảy : seven, tám : eight, chín : nine, mười : ten'
+                  );
                 }}
               >
-                🔢 Numbers (1-10)
+                Numbers 1–10
               </button>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                style={{ padding: '4px 8px', fontSize: '0.75rem' }}
                 onClick={() => {
                   setImportCategory('Colors');
-                  setImportListText('đỏ : red, xanh lá : green, xanh dương : blue, vàng : yellow, cam : orange, tím : purple, đen : black, trắng : white');
+                  setImportListText(
+                    'đỏ : red, xanh lá : green, xanh dương : blue, vàng : yellow, cam : orange, tím : purple, đen : black, trắng : white'
+                  );
                 }}
               >
-                🎨 Colors
+                Colors
               </button>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                style={{ padding: '4px 8px', fontSize: '0.75rem' }}
                 onClick={() => {
                   setImportCategory('General');
                   setImportListText('táo, chuối, dâu tây, dưa hấu, quả cam, quả dừa');
                 }}
               >
-                🍎 Fruits (Auto-translate)
+                Fruits (auto-translate)
               </button>
             </div>
           </div>
@@ -1150,29 +1154,34 @@ export default function FlashcardsView({
           <form onSubmit={handleImportSubmit}>
             <div className="form-group">
               <label htmlFor="importCategorySelect" className="form-label">
-                Target Category Deck
+                Target deck
               </label>
               <input
                 type="text"
                 id="importCategorySelect"
                 className="form-input"
-                placeholder="e.g. Family, Food, Colors..."
+                placeholder="e.g. Family, Food, Colors"
                 value={importCategory}
                 onChange={(e) => setImportCategory(e.target.value)}
                 required
                 disabled={importingState}
               />
             </div>
-            
+
             <div className="form-group">
               <label htmlFor="importListText" className="form-label">
-                Vocabulary List
+                Word list
               </label>
               <textarea
                 id="importListText"
                 className="form-input"
-                style={{ minHeight: '140px', fontFamily: 'monospace', fontSize: '0.85rem', resize: 'vertical' }}
-                placeholder="chuối&#10;táo&#10;cam&#10;— OR —&#10;đỏ : red&#10;vàng : yellow"
+                style={{
+                  minHeight: '140px',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                  fontSize: '0.84rem',
+                  resize: 'vertical',
+                }}
+                placeholder={'chuối\ntáo\ncam\n— or —\nđỏ : red\nvàng : yellow'}
                 value={importListText}
                 onChange={(e) => setImportListText(e.target.value)}
                 required
@@ -1182,17 +1191,15 @@ export default function FlashcardsView({
 
             {importResultMsg.text && (
               <div
-                style={{
-                  marginBottom: '16px',
-                  padding: '10px 12px',
-                  borderRadius: '6px',
-                  fontSize: '0.85rem',
-                  background: importResultMsg.type === 'success' ? 'rgba(46, 213, 115, 0.15)' : 'rgba(255, 71, 87, 0.15)',
-                  border: importResultMsg.type === 'success' ? '1px solid rgba(46, 213, 115, 0.3)' : '1px solid rgba(255, 71, 87, 0.3)',
-                  color: importResultMsg.type === 'success' ? '#2ed573' : '#ff4757',
-                }}
+                className={`notice-banner ${importResultMsg.type === 'success' ? 'success' : 'error'}`}
+                style={{ marginBottom: '14px' }}
               >
-                {importResultMsg.text}
+                {importResultMsg.type === 'success' ? (
+                  <IconCheck size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+                ) : (
+                  <IconAlert size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+                )}
+                <span>{importResultMsg.text}</span>
               </div>
             )}
 
@@ -1202,7 +1209,7 @@ export default function FlashcardsView({
               style={{ width: '100%' }}
               disabled={importingState || !importListText.trim()}
             >
-              {importingState ? 'Importing & Translating...' : '📥 Start Bulk Import'}
+              {importingState ? 'Importing…' : 'Import cards'}
             </button>
           </form>
         </div>

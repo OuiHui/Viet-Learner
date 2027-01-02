@@ -2,6 +2,16 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { DICTIONARY } from '../lib/articlesData';
+import {
+  IconPlus,
+  IconClose,
+  IconBookOpen,
+  IconArrowLeft,
+  IconMessageCircle,
+  IconVolume,
+  IconCheck,
+  IconAlert,
+} from './Icons';
 
 export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRead, onAskTutor }) {
   const [activeLevel, setActiveLevel] = useState('Beginner');
@@ -27,13 +37,11 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
   const viewerContentRef = useRef(null);
   const audioRef = useRef(null);
 
-  // Dynamic articles state
   const [articles, setArticles] = useState([]);
   const [loadingArticles, setLoadingArticles] = useState(true);
-  
-  // Importer Panel state
+
   const [showImporter, setShowImporter] = useState(false);
-  const [importTab, setImportTab] = useState('ai'); // 'ai' or 'news'
+  const [importTab, setImportTab] = useState('ai');
   const [aiTopic, setAiTopic] = useState('');
   const [aiLevel, setAiLevel] = useState('Beginner');
   const [newsFeed, setNewsFeed] = useState('https://vnexpress.net/rss/du-lich.rss');
@@ -43,7 +51,6 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
   const [isImporting, setIsImporting] = useState(false);
   const [importMessage, setImportMessage] = useState({ type: '', text: '' });
 
-  // Fetch articles from API
   const fetchArticles = async () => {
     setLoadingArticles(true);
     try {
@@ -65,14 +72,12 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
     fetchArticles();
   }, []);
 
-  // Mark article read on open
   useEffect(() => {
     if (selectedArticle) {
       onMarkAsRead(selectedArticle.id);
     }
   }, [selectedArticle, onMarkAsRead]);
 
-  // Check if current word is saved in database
   useEffect(() => {
     if (translatorState.word) {
       setIsSaved(savedWords.includes(translatorState.word.toLowerCase()));
@@ -111,7 +116,6 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
       selection.anchorNode &&
       viewerContentRef.current?.contains(selection.anchorNode)
     ) {
-      // Find sentence context
       let sentence = text;
       let parent = selection.anchorNode.parentElement;
       while (parent && parent !== viewerContentRef.current) {
@@ -136,7 +140,6 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
   const alignWordInContext = (word, sentenceText) => {
     const lowerWord = word.toLowerCase().trim();
     if (!lowerWord) return '';
-    // Match only complete Vietnamese word/syllable boundaries (avoids partial substring bugs)
     const phrases = Object.keys(DICTIONARY)
       .filter((k) => k.length > lowerWord.length && containsWordBoundary(k, lowerWord))
       .sort((a, b) => b.length - a.length);
@@ -158,11 +161,12 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
     const contextWord = alignWordInContext(word, sentenceText);
     setHighlightedWord(contextWord);
 
-    // Find matching article sentence translation if not directly provided
     let sentenceTranslation = knownTranslation;
     if (!sentenceTranslation && selectedArticle) {
       const sentenceObj = selectedArticle.sentences.find(
-        (s) => s.text.toLowerCase().includes(sentenceText.toLowerCase()) || sentenceText.toLowerCase().includes(s.text.toLowerCase())
+        (s) =>
+          s.text.toLowerCase().includes(sentenceText.toLowerCase()) ||
+          sentenceText.toLowerCase().includes(s.text.toLowerCase())
       );
       if (sentenceObj) {
         sentenceTranslation = sentenceObj.translation;
@@ -174,7 +178,7 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
     setTranslatorState({
       isOpen: true,
       word: contextWord,
-      definition: dictEntry ? dictEntry.definition : 'Analyzing in context...',
+      definition: dictEntry ? dictEntry.definition : 'Looking up in context…',
       pronunciation: dictEntry?.pronunciation || '',
       literalMeaning: '',
       pronounNote: '',
@@ -187,8 +191,6 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
       contextTranslation: sentenceTranslation || 'Sentence context translation',
     });
 
-    // Always call /api/translate with full sentence context so Local LLM can detect
-    // compound words (e.g. clicking "máy" in "máy bay") and explain pronouns/dialects
     setIsTranslating(true);
     try {
       const res = await fetch('/api/translate', {
@@ -209,7 +211,10 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
         setTranslatorState({
           isOpen: true,
           word: useDetected,
-          definition: data.engine === 'ollama' ? data.translation : (dictEntry?.definition || data.translation || 'Unknown word'),
+          definition:
+            data.engine === 'ollama'
+              ? data.translation
+              : dictEntry?.definition || data.translation || 'Unknown word',
           pronunciation: data.pronunciation || dictEntry?.pronunciation || '',
           literalMeaning: data.literalMeaning || '',
           pronounNote: data.pronounNote || '',
@@ -219,7 +224,8 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
           engine: data.engine || 'google',
           model: data.model || '',
           contextSentence: sentenceText,
-          contextTranslation: sentenceTranslation || data.exampleTranslation || 'Sentence context translation',
+          contextTranslation:
+            sentenceTranslation || data.exampleTranslation || 'Sentence context translation',
         });
         setIsTranslating(false);
         return;
@@ -272,7 +278,6 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
     const phrases = Object.keys(DICTIONARY).sort((a, b) => b.length - a.length);
     const segments = [];
     let index = 0;
-
     const regexBoundary = /[^\p{L}\p{M}]/u;
 
     while (index < sentenceText.length) {
@@ -329,12 +334,14 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
     return segments.map((segment, idx) => {
       const isWord = regexWord.test(segment.text);
       if (isWord) {
-        const cleanWord = segment.text.replace(/[.,!?;:\"\'\-\(\)]/g, '').toLowerCase().trim();
+        const cleanWord = segment.text.replace(/[.,!?;:"'\-()]/g, '').toLowerCase().trim();
         const saved = savedWords.includes(cleanWord);
         const highlighted =
           !!highlightedWord &&
           (highlightedWord === cleanWord ||
-            (highlightedWord.includes(' ') && containsWordBoundary(highlightedWord, cleanWord) && containsWordBoundary(sentence.text, highlightedWord)));
+            (highlightedWord.includes(' ') &&
+              containsWordBoundary(highlightedWord, cleanWord) &&
+              containsWordBoundary(sentence.text, highlightedWord)));
 
         return (
           <span
@@ -351,13 +358,11 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
             {segment.text}
           </span>
         );
-      } else {
-        return <React.Fragment key={idx}>{segment.text}</React.Fragment>;
       }
+      return <React.Fragment key={idx}>{segment.text}</React.Fragment>;
     });
   };
 
-  // AI Generator Submission
   const handleGenerateAI = async (e) => {
     e.preventDefault();
     if (!aiTopic.trim()) return;
@@ -371,15 +376,15 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
       });
       if (res.ok) {
         const newArt = await res.json();
-        setImportMessage({ type: 'success', text: `Successfully generated AI article: "${newArt.title}"!` });
+        setImportMessage({ type: 'success', text: `Created passage: "${newArt.title}"` });
         setAiTopic('');
-        await fetchArticles(); // Refresh list
-        if (onVocabSaved) onVocabSaved(); // Refresh flashcards added by generator
-        setSelectedArticle(newArt); // View immediately
+        await fetchArticles();
+        if (onVocabSaved) onVocabSaved();
+        setSelectedArticle(newArt);
         setShowImporter(false);
       } else {
         const err = await res.json();
-        setImportMessage({ type: 'error', text: err.error || 'AI generation failed.' });
+        setImportMessage({ type: 'error', text: err.error || 'Generation failed.' });
       }
     } catch (err) {
       setImportMessage({ type: 'error', text: err.message });
@@ -388,7 +393,6 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
     }
   };
 
-  // News Importer Submission
   const handleImportNews = async (e) => {
     e.preventDefault();
     const urlToScrape = customNewsUrl.trim() || newsFeed;
@@ -407,16 +411,16 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
       });
       if (res.ok) {
         const newArt = await res.json();
-        setImportMessage({ type: 'success', text: `Successfully imported article: "${newArt.title}"!` });
+        setImportMessage({ type: 'success', text: `Imported article: "${newArt.title}"` });
         setCustomNewsUrl('');
-        await fetchArticles(); // Refresh list
+        await fetchArticles();
         if (onVocabSaved) onVocabSaved();
-        setSelectedArticle(newArt); // View immediately
+        setSelectedArticle(newArt);
         setActiveLevel(newArt.level || activeLevel);
         setShowImporter(false);
       } else {
         const err = await res.json();
-        setImportMessage({ type: 'error', text: err.error || 'News scrape failed.' });
+        setImportMessage({ type: 'error', text: err.error || 'News import failed.' });
       }
     } catch (err) {
       setImportMessage({ type: 'error', text: err.message });
@@ -431,13 +435,15 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
     <div className="page-section">
       {!selectedArticle ? (
         <div>
-          {/* Header Row with Filter & Import triggers */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-            <div className="level-filters" style={{ marginBottom: 0 }}>
+          <div className="toolbar-row">
+            <div className="segmented-control" role="tablist" aria-label="Reading level">
               {['Beginner', 'Intermediate', 'Advanced'].map((level) => (
                 <button
                   key={level}
-                  className={`level-btn ${activeLevel === level ? 'active' : ''}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeLevel === level}
+                  className={`segment-btn ${activeLevel === level ? 'active' : ''}`}
                   onClick={() => setActiveLevel(level)}
                 >
                   {level}
@@ -446,221 +452,253 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
             </div>
 
             <button
-              className="btn btn-primary"
+              type="button"
+              className={`btn ${showImporter ? 'btn-secondary' : 'btn-primary'}`}
               onClick={() => {
                 setShowImporter(!showImporter);
                 setImportMessage({ type: '', text: '' });
               }}
-              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <span>{showImporter ? '✕ Close Panel' : '➕ Load New Content'}</span>
+              {showImporter ? <IconClose size={15} /> : <IconPlus size={15} />}
+              <span>{showImporter ? 'Close' : 'Add reading'}</span>
             </button>
           </div>
 
-          {/* Collapsible Importer Panel */}
           {showImporter && (
-            <div className="card-glass" style={{ padding: '20px', marginBottom: '24px', animation: 'fadeIn 0.3s ease-out' }}>
-              <div style={{ display: 'flex', borderBottom: '1px solid var(--border-glass)', marginBottom: '16px', gap: '16px' }}>
+            <div className="card" style={{ marginBottom: '22px' }}>
+              <div className="tab-strip">
                 <button
-                  className={`level-btn ${importTab === 'ai' ? 'active' : ''}`}
-                  style={{ background: 'none', borderBottom: importTab === 'ai' ? '2px solid var(--color-primary)' : 'none', borderRadius: 0, paddingBottom: '8px' }}
+                  type="button"
+                  className={`tab-btn ${importTab === 'ai' ? 'active' : ''}`}
                   onClick={() => setImportTab('ai')}
                 >
-                  🤖 AI Story Generator
+                  Generate passage
                 </button>
                 <button
-                  className={`level-btn ${importTab === 'news' ? 'active' : ''}`}
-                  style={{ background: 'none', borderBottom: importTab === 'news' ? '2px solid var(--color-primary)' : 'none', borderRadius: 0, paddingBottom: '8px' }}
+                  type="button"
+                  className={`tab-btn ${importTab === 'news' ? 'active' : ''}`}
                   onClick={() => setImportTab('news')}
                 >
-                  📰 VnExpress News Importer
+                  Import VnExpress news
                 </button>
               </div>
 
               {importTab === 'ai' ? (
                 <form onSubmit={handleGenerateAI}>
-                  <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-                    Generate a customized graded reading passage in Vietnamese on any topic. The AI will construct the story, translate it, and auto-populate key vocabulary list.
+                  <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '14px' }}>
+                    Draft a short Vietnamese passage on a topic of your choice with line-by-line translations and key terms.
                   </p>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
-                    <div style={{ flex: '1 1 250px' }}>
-                      <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>Topic or Idea</label>
+                    <div style={{ flex: '1 1 260px' }}>
+                      <label className="form-label" htmlFor="aiTopicInput">
+                        Topic
+                      </label>
                       <input
+                        id="aiTopicInput"
                         type="text"
-                        placeholder="e.g., Coffee culture, Hanoi Train Street, Autumn weather"
+                        className="form-input"
+                        placeholder="e.g. Ordering cà phê sữa đá, Hanoi autumn, weekend market"
                         value={aiTopic}
                         onChange={(e) => setAiTopic(e.target.value)}
-                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-glass)', color: 'var(--text-primary)' }}
                         disabled={isImporting}
                       />
                     </div>
-                    <div style={{ flex: '0 0 150px' }}>
-                      <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>Proficiency Level</label>
+                    <div style={{ flex: '0 0 160px' }}>
+                      <label className="form-label" htmlFor="aiLevelSelect">
+                        Level
+                      </label>
                       <select
+                        id="aiLevelSelect"
+                        className="form-select"
                         value={aiLevel}
                         onChange={(e) => setAiLevel(e.target.value)}
-                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-glass)', color: 'var(--text-primary)' }}
                         disabled={isImporting}
                       >
-                        <option value="Beginner" style={{ background: '#222' }}>Beginner</option>
-                        <option value="Intermediate" style={{ background: '#222' }}>Intermediate</option>
-                        <option value="Advanced" style={{ background: '#222' }}>Advanced</option>
+                        <option value="Beginner">Beginner</option>
+                        <option value="Intermediate">Intermediate</option>
+                        <option value="Advanced">Advanced</option>
                       </select>
                     </div>
                     <button
                       type="submit"
                       className="btn btn-primary"
                       disabled={isImporting || !aiTopic.trim()}
-                      style={{ padding: '11px 20px' }}
+                      style={{ height: '40px' }}
                     >
-                      {isImporting ? 'Generating...' : '✨ Generate'}
+                      {isImporting ? 'Generating…' : 'Generate'}
                     </button>
                   </div>
                 </form>
               ) : (
                 <form onSubmit={handleImportNews}>
-                  <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-                    Load live, authentic news articles from Vietnam. We will fetch the contents, divide it into study paragraphs, and auto-translate sentences.
+                  <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '14px' }}>
+                    Fetch a real Vietnamese news story from VnExpress, split it into sentences, and translate each line.
                   </p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <div>
-                      <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>Select Live RSS Feed Channel</label>
-                      <select
-                        value={newsFeed}
-                        onChange={(e) => setNewsFeed(e.target.value)}
-                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-glass)', color: 'var(--text-primary)' }}
-                        disabled={isImporting || !!customNewsUrl}
-                      >
-                        <option value="https://vnexpress.net/rss/du-lich.rss" style={{ background: '#222' }}>🏝️ Du lịch (Travel News)</option>
-                        <option value="https://vnexpress.net/rss/gia-dinh.rss" style={{ background: '#222' }}>🍲 Ẩm thực & Đời sống (Family & Food)</option>
-                        <option value="https://vnexpress.net/rss/the-gioi.rss" style={{ background: '#222' }}>🌐 Tin thế giới (World News)</option>
-                        <option value="https://vnexpress.net/rss/giai-tri.rss" style={{ background: '#222' }}>🎭 Giải trí (Entertainment)</option>
-                      </select>
-                    </div>
-                    <div style={{ alignSelf: 'center', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>— OR —</div>
-                    <div>
-                      <label style={{ fontSize: '0.8rem', fontWeight: 600, display: 'block', marginBottom: '4px' }}>Paste custom Vietnamese article link</label>
-                      <input
-                        type="url"
-                        placeholder="https://vnexpress.net/du-lich-viet-nam-..."
-                        value={customNewsUrl}
-                        onChange={(e) => setCustomNewsUrl(e.target.value)}
-                        style={{ width: '100%', padding: '10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-glass)', color: 'var(--text-primary)' }}
-                        disabled={isImporting}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', cursor: 'pointer' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+                      <div>
+                        <label className="form-label" htmlFor="rssSelect">
+                          RSS feed section
+                        </label>
+                        <select
+                          id="rssSelect"
+                          className="form-select"
+                          value={newsFeed}
+                          onChange={(e) => setNewsFeed(e.target.value)}
+                          disabled={isImporting || !!customNewsUrl}
+                        >
+                          <option value="https://vnexpress.net/rss/du-lich.rss">Du lịch (Travel)</option>
+                          <option value="https://vnexpress.net/rss/gia-dinh.rss">Ẩm thực &amp; Đời sống (Food &amp; Life)</option>
+                          <option value="https://vnexpress.net/rss/the-gioi.rss">Tin thế giới (World)</option>
+                          <option value="https://vnexpress.net/rss/giai-tri.rss">Giải trí (Entertainment)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="form-label" htmlFor="customUrlInput">
+                          Or paste a specific article URL
+                        </label>
                         <input
-                          type="checkbox"
-                          checked={simplifyNews}
-                          onChange={(e) => setSimplifyNews(e.target.checked)}
+                          id="customUrlInput"
+                          type="url"
+                          className="form-input"
+                          placeholder="https://vnexpress.net/..."
+                          value={customNewsUrl}
+                          onChange={(e) => setCustomNewsUrl(e.target.value)}
                           disabled={isImporting}
                         />
-                        Simplify with Local AI (Ollama) to:
-                      </label>
-                      {simplifyNews && (
-                        <select
-                          value={newsTargetLevel}
-                          onChange={(e) => setNewsTargetLevel(e.target.value)}
-                          style={{ padding: '6px 10px', borderRadius: '6px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-glass)', color: 'var(--text-primary)' }}
-                          disabled={isImporting}
-                        >
-                          <option value="Beginner" style={{ background: '#222' }}>Beginner</option>
-                          <option value="Intermediate" style={{ background: '#222' }}>Intermediate</option>
-                          <option value="Advanced" style={{ background: '#222' }}>Advanced</option>
-                        </select>
-                      )}
+                      </div>
                     </div>
-                    <button
-                      type="submit"
-                      className="btn btn-primary"
-                      disabled={isImporting}
-                      style={{ alignSelf: 'flex-end', padding: '11px 20px' }}
-                    >
-                      {isImporting ? 'Importing & Translating...' : '📥 Import News'}
-                    </button>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <label className="save-checkbox-label" style={{ fontSize: '0.85rem' }}>
+                          <input
+                            type="checkbox"
+                            checked={simplifyNews}
+                            onChange={(e) => setSimplifyNews(e.target.checked)}
+                            disabled={isImporting}
+                          />
+                          <span>Rewrite with Ollama for level:</span>
+                        </label>
+                        {simplifyNews && (
+                          <select
+                            className="form-select"
+                            style={{ width: 'auto', padding: '5px 10px', fontSize: '0.83rem' }}
+                            value={newsTargetLevel}
+                            onChange={(e) => setNewsTargetLevel(e.target.value)}
+                            disabled={isImporting}
+                          >
+                            <option value="Beginner">Beginner</option>
+                            <option value="Intermediate">Intermediate</option>
+                            <option value="Advanced">Advanced</option>
+                          </select>
+                        )}
+                      </div>
+
+                      <button type="submit" className="btn btn-primary" disabled={isImporting}>
+                        {isImporting ? 'Importing…' : 'Import article'}
+                      </button>
+                    </div>
                   </div>
                 </form>
               )}
 
-              {/* Status messages */}
               {importMessage.text && (
                 <div
-                  style={{
-                    marginTop: '16px',
-                    padding: '10px 14px',
-                    borderRadius: '6px',
-                    fontSize: '0.9rem',
-                    background: importMessage.type === 'success' ? 'rgba(46, 213, 115, 0.15)' : 'rgba(255, 71, 87, 0.15)',
-                    border: importMessage.type === 'success' ? '1px solid rgba(46, 213, 115, 0.3)' : '1px solid rgba(255, 71, 87, 0.3)',
-                    color: importMessage.type === 'success' ? '#2ed573' : '#ff4757',
-                  }}
+                  className={`notice-banner ${importMessage.type === 'success' ? 'success' : 'error'}`}
+                  style={{ marginTop: '14px' }}
                 >
-                  {importMessage.text}
+                  {importMessage.type === 'success' ? (
+                    <IconCheck size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  ) : (
+                    <IconAlert size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  )}
+                  <span>{importMessage.text}</span>
                 </div>
               )}
             </div>
           )}
 
-          {/* Articles list */}
           {loadingArticles ? (
-            <div style={{ textAlign: 'center', padding: '40px', fontStyle: 'italic', color: 'var(--text-secondary)' }}>
-              Loading reading lounge materials...
+            <div className="loading-state" style={{ padding: '48px 0' }}>
+              <span className="spinner" />
+              <span>Loading passages…</span>
             </div>
           ) : filteredArticles.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px', background: 'rgba(255,255,255,0.02)', borderRadius: '12px', border: '1px dashed var(--border-glass)' }}>
-              <span style={{ fontSize: '2.5rem', display: 'block', marginBottom: '8px' }}>📖</span>
-              <p style={{ color: 'var(--text-secondary)', marginBottom: '12px' }}>No articles found for the "{activeLevel}" level.</p>
-              <button className="btn btn-secondary btn-sm" onClick={() => setShowImporter(true)}>
-                Generate or load one now!
+            <div className="empty-state">
+              <span className="empty-state-icon">
+                <IconBookOpen size={20} />
+              </span>
+              <h3>No {activeLevel.toLowerCase()} passages yet</h3>
+              <p style={{ marginBottom: '16px' }}>
+                Generate a short story or import a VnExpress article to start reading.
+              </p>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowImporter(true)}
+              >
+                Add reading
               </button>
             </div>
           ) : (
             <div className="article-selector">
               {filteredArticles.map((art) => (
-                <div
+                <article
                   key={art.id}
-                  className="card-glass article-card"
+                  className="card card-interactive article-card"
                   onClick={() => setSelectedArticle(art)}
-                  style={{ cursor: 'pointer', transition: 'transform 0.2s, box-shadow 0.2s' }}
                 >
-                  <h3>{art.title}</h3>
-                  <div className="meta">
-                    <span>📶 {art.level}</span>
-                    <span>📝 {art.sentences.length} sentences</span>
-                    {art.source && <span style={{ opacity: 0.7 }}>🏷️ {art.source}</span>}
+                  <div>
+                    <h3 className="article-card-title">{art.title}</h3>
+                    {art.sentences?.[0]?.text && (
+                      <p className="article-card-excerpt">{art.sentences[0].text}</p>
+                    )}
                   </div>
-                </div>
+                  <div className="article-card-meta">
+                    <span className="meta-tag">{art.level}</span>
+                    <span>{art.sentences.length} sentences</span>
+                    {art.source && <span>· {art.source}</span>}
+                  </div>
+                </article>
               ))}
             </div>
           )}
         </div>
       ) : (
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
+          <div className="toolbar-row">
             <button
-              className="btn btn-secondary article-back-btn"
+              type="button"
+              className="btn btn-secondary btn-sm"
               onClick={() => {
                 setSelectedArticle(null);
                 setHighlightedWord(null);
                 setTranslatorState({ ...translatorState, isOpen: false });
               }}
             >
-              &larr; Back to Articles
+              <IconArrowLeft size={14} />
+              <span>All passages</span>
             </button>
+
             {onAskTutor && (
               <button
-                className="btn btn-primary"
+                type="button"
+                className="btn btn-secondary btn-sm"
                 onClick={() => onAskTutor(selectedArticle)}
               >
-                🤖 Ask AI Tutor about this article
+                <IconMessageCircle size={14} />
+                <span>Discuss with tutor</span>
               </button>
             )}
           </div>
 
           <div className="reading-layout">
-            <div className="article-viewer">
+            <article className="article-sheet">
+              <div className="article-kicker">
+                <span>{selectedArticle.level}</span>
+                {selectedArticle.source && <span>· {selectedArticle.source}</span>}
+              </div>
               <h2 className="article-title">{selectedArticle.title}</h2>
               <div
                 className="article-content"
@@ -669,103 +707,111 @@ export default function ReadingLoungeView({ savedWords, onVocabSaved, onMarkAsRe
                 onTouchEnd={handleSelection}
               >
                 {selectedArticle.sentences.map((sentence, idx) => (
-                  <p key={idx} style={{ marginBottom: '16px' }}>
-                    {renderSentenceText(sentence)}
-                  </p>
+                  <p key={idx}>{renderSentenceText(sentence)}</p>
                 ))}
               </div>
-            </div>
+            </article>
 
-            {/* Translation sidebar panel */}
-            <div className="card-glass translator-panel">
+            <aside className="card translator-panel">
               {!translatorState.isOpen ? (
                 <div className="translation-placeholder">
-                  <span style={{ fontSize: '2rem', display: 'block', marginBottom: '8px' }}>👆</span>
-                  Tap on any word in the article to view translations and play voice clips.
+                  <span className="empty-state-icon" style={{ marginBottom: '10px' }}>
+                    <IconBookOpen size={18} />
+                  </span>
+                  <p>
+                    Click any word or highlight a phrase to look up its meaning, hear pronunciation,
+                    and save it with its sentence.
+                  </p>
                 </div>
               ) : (
                 <div className="translation-result">
                   <div className="trans-word-header">
                     <div>
-                      <span className="trans-word">{translatorState.word}</span>
+                      <div className="trans-word">{translatorState.word}</div>
                       {translatorState.engine && (
-                        <div style={{ fontSize: '0.72rem', color: translatorState.engine === 'ollama' ? 'var(--color-primary)' : 'var(--text-muted)', marginTop: '2px' }}>
+                        <div
+                          className={`trans-source-label ${
+                            translatorState.engine === 'ollama' ? 'local' : ''
+                          }`}
+                        >
                           {translatorState.engine === 'ollama'
-                            ? `Local AI · ${translatorState.model || 'Ollama'}`
+                            ? `Local Ollama · ${translatorState.model || 'model'}`
                             : translatorState.engine === 'dictionary'
-                              ? 'Built-in Dictionary'
+                              ? 'Built-in glossary'
                               : 'Google Translate'}
                         </div>
                       )}
                     </div>
                     <button
+                      type="button"
                       className="btn-audio"
-                      title="Pronounce Word"
+                      aria-label={`Pronounce ${translatorState.word}`}
                       onClick={() => speakText(translatorState.word)}
                     >
-                      🔊
+                      <IconVolume size={15} />
                     </button>
                   </div>
+
                   <p className="trans-definition">{translatorState.definition}</p>
+
                   {translatorState.pronunciation && (
-                    <p style={{ fontSize: '0.85rem', color: 'var(--color-secondary)', fontStyle: 'italic' }}>
-                      Pronunciation: {translatorState.pronunciation}
-                    </p>
+                    <p className="trans-pronunciation">/{translatorState.pronunciation}/</p>
                   )}
 
-                  {(translatorState.literalMeaning || translatorState.pronounNote || translatorState.dialectNote || translatorState.sinoVietNote || translatorState.dialectDiff) && (
-                    <div style={{ background: 'rgba(16, 185, 129, 0.06)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '10px', padding: '12px', fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {(translatorState.literalMeaning ||
+                    translatorState.pronounNote ||
+                    translatorState.dialectNote ||
+                    translatorState.sinoVietNote ||
+                    translatorState.dialectDiff) && (
+                    <div className="linguistic-notes">
                       {translatorState.literalMeaning && (
-                        <p><strong>Literal:</strong> {translatorState.literalMeaning}</p>
+                        <p>
+                          <strong>Literal:</strong> {translatorState.literalMeaning}
+                        </p>
                       )}
                       {translatorState.pronounNote && (
-                        <p><strong>Pronoun / Register:</strong> {translatorState.pronounNote}</p>
+                        <p>
+                          <strong>Register:</strong> {translatorState.pronounNote}
+                        </p>
                       )}
                       {translatorState.dialectDiff && (
                         <p>
-                          <strong>North / South:</strong> {translatorState.dialectDiff.northern} (Bắc) vs. {translatorState.dialectDiff.southern} (Nam)
+                          <strong>North / South:</strong> {translatorState.dialectDiff.northern}{' '}
+                          (Bắc) · {translatorState.dialectDiff.southern} (Nam)
                         </p>
                       )}
                       {translatorState.dialectNote && !translatorState.dialectDiff && (
-                        <p><strong>Dialect:</strong> {translatorState.dialectNote}</p>
+                        <p>
+                          <strong>Dialect:</strong> {translatorState.dialectNote}
+                        </p>
                       )}
                       {translatorState.sinoVietNote && (
-                        <p><strong>Sino-Vietnamese:</strong> {translatorState.sinoVietNote}</p>
+                        <p>
+                          <strong>Sino-Vietnamese:</strong> {translatorState.sinoVietNote}
+                        </p>
                       )}
                     </div>
                   )}
 
                   <div className="trans-context">
-                    <h5
-                      style={{
-                        fontSize: '0.8rem',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                        color: 'var(--text-secondary)',
-                        marginBottom: '6px',
-                      }}
-                    >
-                      Sentence Context
-                    </h5>
-                    <p style={{ fontWeight: 500, marginBottom: '4px' }}>
-                      {translatorState.contextSentence}
-                    </p>
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                      {translatorState.contextTranslation}
-                    </p>
+                    <div className="trans-context-label">In context</div>
+                    <p className="trans-context-sentence">{translatorState.contextSentence}</p>
+                    <p className="trans-context-translation">{translatorState.contextTranslation}</p>
                   </div>
 
                   <button
+                    type="button"
                     className={`btn ${isSaved ? 'btn-secondary' : 'btn-primary'}`}
-                    style={{ width: '100%', marginTop: '12px' }}
+                    style={{ width: '100%' }}
                     onClick={saveToVocabulary}
                     disabled={isSaved || isTranslating}
                   >
-                    {isSaved ? 'Saved!' : 'Save to Vocab Context'}
+                    {isSaved && <IconCheck size={15} />}
+                    <span>{isSaved ? 'Saved to dictionary' : 'Save to dictionary'}</span>
                   </button>
                 </div>
               )}
-            </div>
+            </aside>
           </div>
         </div>
       )}

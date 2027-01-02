@@ -1,22 +1,35 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import {
+  IconRefresh,
+  IconClose,
+  IconSend,
+  IconAlert,
+  IconFileText,
+} from './Icons';
 
 const STARTER_PROMPTS = [
-  'Practice my saved vocabulary words in a short dialogue',
-  'Explain the difference between anh, em, mình, and bạn',
-  'Compare Northern vs. Southern words for everyday food items',
-  'Break down the compound word "máy bay" and Sino-Vietnamese roots',
+  'Practice my saved vocabulary in a short dialogue',
+  'Difference between anh, em, mình, and bạn',
+  'Northern vs. Southern words for everyday food',
+  'Break down "máy bay" and its roots',
 ];
 
 export default function TutorView({ articleContext, onClearArticleContext, onDataChanged }) {
-  const [status, setStatus] = useState({ loading: true, online: false, models: [], activeModel: 'qwen3:8b', url: 'http://127.0.0.1:11434' });
+  const [status, setStatus] = useState({
+    loading: true,
+    online: false,
+    models: [],
+    activeModel: 'qwen3:8b',
+    url: 'http://127.0.0.1:11434',
+  });
   const [selectedModel, setSelectedModel] = useState('');
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
       content:
-        'Xin chào! I am your local Vietnamese Tutor powered by Ollama. Ask me about compound words (từ ghép), pronoun/register choices (anh/em/mình/bác), Northern vs. Southern dialects, or ask me to quiz you using your saved vocabulary and save new flashcards directly into your decks!',
+        'Xin chào. Ask about compound words (từ ghép), pronoun choices (anh/em/mình/bác), or Northern vs. Southern usage. I can also read your saved vocabulary, run quick quizzes, and save new flashcards to your decks.',
       toolsUsed: [],
     },
   ]);
@@ -108,69 +121,65 @@ export default function TutorView({ articleContext, onClearArticleContext, onDat
   };
 
   return (
-    <div className="page-section" style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '960px', margin: '0 auto' }}>
-      {/* Status & Model Bar */}
-      <div className="card-glass" style={{ padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+    <div className="page-section tutor-shell">
+      {/* Status bar */}
+      <div className="card tutor-status-bar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <span
-            style={{
-              width: '10px',
-              height: '10px',
-              borderRadius: '50%',
-              backgroundColor: status.loading ? 'var(--color-accent)' : status.online ? 'var(--color-primary)' : 'var(--color-danger)',
-              boxShadow: status.online ? '0 0 10px var(--color-primary)' : 'none',
-              display: 'inline-block',
-            }}
+            className={`status-dot ${
+              status.loading ? 'checking' : status.online ? 'online' : 'offline'
+            }`}
           />
           <div>
-            <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>
+            <div style={{ fontWeight: 600, fontSize: '0.89rem', color: 'var(--text-primary)' }}>
               {status.loading
-                ? 'Checking local Ollama engine...'
+                ? 'Checking Ollama…'
                 : status.online
-                  ? `Ollama Connected (${status.url})`
-                  : `Ollama Offline (${status.url})`}
+                  ? `Connected to ${status.url}`
+                  : `Ollama offline (${status.url})`}
             </div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
               {status.online
                 ? status.models?.length > 0
-                  ? `${status.models.length} local model${status.models.length === 1 ? '' : 's'} ready · DB tools enabled`
-                  : 'Running, but no models pulled yet. Run: ollama pull qwen3:8b'
-                : 'Start Ollama locally with "ollama serve" and pull "qwen3:8b"'}
+                  ? `${status.models.length} local ${
+                      status.models.length === 1 ? 'model' : 'models'
+                    } available`
+                  : 'Server is running, no models pulled yet.'
+                : 'Start Ollama locally to chat and analyze sentences in context.'}
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {status.online && status.models?.length > 0 && (
             <select
               className="form-select"
-              style={{ width: 'auto', padding: '8px 12px', fontSize: '0.85rem' }}
+              style={{ width: 'auto', padding: '6px 10px', fontSize: '0.82rem' }}
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
             >
               {status.models.map((m) => (
-                <option key={m} value={m} style={{ background: '#0e1626' }}>
+                <option key={m} value={m}>
                   {m}
                 </option>
               ))}
             </select>
           )}
-          <button type="button" className="btn btn-secondary" style={{ padding: '8px 14px', fontSize: '0.85rem' }} onClick={checkStatus}>
-            ↻ Refresh
+          <button type="button" className="btn btn-secondary btn-sm" onClick={checkStatus}>
+            <IconRefresh size={13} />
+            <span>Refresh</span>
           </button>
         </div>
       </div>
 
-      {/* Offline quick setup notice */}
+      {/* Offline setup instructions */}
       {!status.loading && (!status.online || status.models?.length === 0) && (
-        <div className="card-glass" style={{ padding: '18px 24px', borderColor: 'rgba(251, 191, 36, 0.3)', background: 'rgba(251, 191, 36, 0.05)' }}>
-          <div style={{ fontWeight: 600, marginBottom: '6px', color: 'var(--color-accent)' }}>
-            Quick Local LLM Setup
-          </div>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '10px' }}>
-            Run these commands in PowerShell or Terminal to activate the local Vietnamese tutor, contextual compound-word analysis, and graded article generation:
+        <div className="notice-banner warning" style={{ flexDirection: 'column', gap: '4px' }}>
+          <div style={{ fontWeight: 600 }}>Local setup</div>
+          <p style={{ fontSize: '0.83rem' }}>
+            Run these commands in your terminal to enable the local tutor and contextual lookups:
           </p>
-          <pre style={{ background: 'rgba(0,0,0,0.4)', padding: '12px', borderRadius: '8px', fontSize: '0.82rem', overflowX: 'auto', color: '#e2e8f0' }}>
+          <pre className="code-block" style={{ width: '100%' }}>
 {`ollama pull qwen3:8b
 ollama serve`}
           </pre>
@@ -179,52 +188,38 @@ ollama serve`}
 
       {/* Optional attached article context */}
       {articleContext && (
-        <div className="card-glass" style={{ padding: '14px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderColor: 'rgba(6, 182, 212, 0.3)', background: 'rgba(6, 182, 212, 0.06)' }}>
-          <div style={{ fontSize: '0.88rem' }}>
-            <strong style={{ color: 'var(--color-secondary)' }}>Reading Context Attached:</strong> {articleContext.title}
+        <div className="notice-banner info" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem' }}>
+            <IconFileText size={15} />
+            <span>
+              <strong>Attached passage:</strong> {articleContext.title}
+            </span>
           </div>
-          <button type="button" className="btn btn-ghost" style={{ padding: '4px 10px', fontSize: '0.8rem' }} onClick={onClearArticleContext}>
-            ✕ Remove
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            style={{ color: 'var(--color-indigo)' }}
+            onClick={onClearArticleContext}
+          >
+            <IconClose size={13} />
+            <span>Remove</span>
           </button>
         </div>
       )}
 
-      {/* Chat Thread */}
-      <div className="card-glass" style={{ padding: '20px', minHeight: '360px', maxHeight: '52vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* Chat thread */}
+      <div className="tutor-thread">
         {messages.map((msg, idx) => (
-          <div
-            key={idx}
-            style={{
-              alignSelf: msg.role === 'user' ? 'flex-end' : 'flex-start',
-              maxWidth: '85%',
-              background:
-                msg.role === 'user'
-                  ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(6, 182, 212, 0.2))'
-                  : 'rgba(255, 255, 255, 0.04)',
-              border: `1px solid ${msg.role === 'user' ? 'rgba(16, 185, 129, 0.35)' : 'var(--border-glass)'}`,
-              borderRadius: '14px',
-              padding: '12px 16px',
-            }}
-          >
-            <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', marginBottom: '4px' }}>
+          <div key={idx} className={`chat-msg ${msg.role}`}>
+            <span className="chat-msg-meta">
               {msg.role === 'user' ? 'You' : `Tutor${msg.model ? ` · ${msg.model}` : ''}`}
-            </div>
-            <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '0.95rem' }}>{msg.content}</div>
+            </span>
+            <div className="chat-bubble">{msg.content}</div>
             {Array.isArray(msg.toolsUsed) && msg.toolsUsed.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '10px' }}>
+              <div className="tool-tag-row">
                 {msg.toolsUsed.map((tool, tIdx) => (
-                  <span
-                    key={tIdx}
-                    style={{
-                      fontSize: '0.72rem',
-                      padding: '3px 8px',
-                      borderRadius: '999px',
-                      background: 'rgba(6, 182, 212, 0.12)',
-                      border: '1px solid rgba(6, 182, 212, 0.25)',
-                      color: 'var(--color-secondary-hover)',
-                    }}
-                  >
-                    🔧 {tool.name}
+                  <span key={tIdx} className="tool-tag">
+                    {tool.name}
                   </span>
                 ))}
               </div>
@@ -233,27 +228,31 @@ ollama serve`}
         ))}
 
         {sending && (
-          <div style={{ alignSelf: 'flex-start', fontSize: '0.88rem', color: 'var(--text-secondary)', fontStyle: 'italic', padding: '8px 12px' }}>
-            Thinking locally with Ollama...
+          <div className="chat-msg assistant">
+            <span className="chat-msg-meta">Tutor</span>
+            <div className="chat-bubble" style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-muted)' }}>
+              <span className="spinner" />
+              <span>Thinking…</span>
+            </div>
           </div>
         )}
         <div ref={endRef} />
       </div>
 
       {error && (
-        <div className="card-glass" style={{ padding: '14px 18px', borderColor: 'rgba(248, 113, 113, 0.4)', color: 'var(--color-danger)', fontSize: '0.9rem' }}>
-          ⚠️ {error}
+        <div className="notice-banner error">
+          <IconAlert size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+          <span>{error}</span>
         </div>
       )}
 
       {/* Starter prompts */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+      <div className="starter-prompt-list">
         {STARTER_PROMPTS.map((prompt) => (
           <button
             key={prompt}
             type="button"
-            className="btn btn-secondary"
-            style={{ padding: '6px 12px', fontSize: '0.8rem', borderRadius: '999px' }}
+            className="starter-chip"
             onClick={() => sendMessage(prompt)}
             disabled={sending}
           >
@@ -263,17 +262,18 @@ ollama serve`}
       </div>
 
       {/* Composer */}
-      <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '12px' }}>
+      <form onSubmit={handleSubmit} className="tutor-composer">
         <input
           type="text"
           className="form-input"
-          placeholder="Ask about a Vietnamese phrase, pronoun, dialect, or say 'Quiz me on my saved words'..."
+          placeholder="Ask about a phrase, dialect, pronoun, or ask to be quizzed…"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={sending}
         />
-        <button type="submit" className="btn btn-primary" disabled={sending || !input.trim()} style={{ whiteSpace: 'nowrap' }}>
-          {sending ? 'Sending...' : 'Send'}
+        <button type="submit" className="btn btn-primary" disabled={sending || !input.trim()}>
+          <IconSend size={14} />
+          <span>{sending ? 'Sending…' : 'Send'}</span>
         </button>
       </form>
     </div>
