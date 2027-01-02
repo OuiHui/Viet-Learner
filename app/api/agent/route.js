@@ -11,7 +11,7 @@ Rules:
 6. Keep explanations clear, concise, and practical for English-speaking learners.`;
 
 export async function GET() {
-  const status = await getOllamaStatus(1500);
+  const status = await getOllamaStatus();
   return NextResponse.json(status);
 }
 
