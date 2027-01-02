@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import DashboardView from '../components/DashboardView';
 import ReadingLoungeView from '../components/ReadingLoungeView';
